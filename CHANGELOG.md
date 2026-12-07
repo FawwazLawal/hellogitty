@@ -5,6 +5,17 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ## Unreleased
 
+## v0.2.0 (46) · Black Bombay (baby) · 2026-12-06
+
+Tag `v0.2.46`.
+
+### Fixed
+
+- A label you add to your own pull request is no longer reported in the inbox. (#361, #362)
+- The work board's open-pull-request search reads every page of results, not only the first. (#363, #364)
+- A response body cut off in transit is retried instead of failing the fetch. (#363, #364)
+- When a later page of the open-pull-request search fails, the pages read before it are kept. (#365, #366)
+
 ## v0.2.0 (45) · Black Bombay (baby) · 2026-11-17
 
 Tag `v0.2.45`.
