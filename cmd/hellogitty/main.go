@@ -371,20 +371,10 @@ func run() int {
 		}
 	}()
 
-	go func() {
-		ticker := time.NewTicker(cfg.PollInterval)
-		defer ticker.Stop()
-		for {
-			cycle()
-			writeInbox()
-			writeUnreplied()
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
-	}()
+	// The repo poll runs every PollInterval by the wall clock, checked each
+	// minute, so a poll that fell due while the machine slept runs soon
+	// after it wakes (runRepoPoll).
+	go runRepoPoll(ctx, cfg, pollWork(cycle, writeInbox, writeUnreplied))
 
 	<-ctx.Done()
 	log.Print("shutting down")
