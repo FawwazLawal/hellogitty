@@ -371,19 +371,17 @@ func run() int {
 		}
 	}()
 
+	// The repo poll runs every PollInterval by the wall clock, checked each
+	// minute, so a poll that fell due while the machine slept runs soon
+	// after it wakes (pollLoop).
 	go func() {
-		ticker := time.NewTicker(cfg.PollInterval)
+		ticker := time.NewTicker(pollCheck)
 		defer ticker.Stop()
-		for {
+		pollLoop(ctx, cfg.PollInterval, time.Now, ticker.C, func() {
 			cycle()
 			writeInbox()
 			writeUnreplied()
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
+		})
 	}()
 
 	<-ctx.Done()
