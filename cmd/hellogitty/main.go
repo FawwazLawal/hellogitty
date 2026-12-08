@@ -374,11 +374,7 @@ func run() int {
 	// The repo poll runs every PollInterval by the wall clock, checked each
 	// minute, so a poll that fell due while the machine slept runs soon
 	// after it wakes (runRepoPoll).
-	go runRepoPoll(ctx, cfg, time.Now, func() {
-		cycle()
-		writeInbox()
-		writeUnreplied()
-	})
+	go runRepoPoll(ctx, cfg, pollWork(cycle, writeInbox, writeUnreplied))
 
 	<-ctx.Done()
 	log.Print("shutting down")

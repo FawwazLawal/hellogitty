@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -196,15 +197,16 @@ func TestTheServerRunsTheRepoPollOnAMinuteCheck(t *testing.T) {
 	clock := &fakeClock{t: time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC)}
 	ticks := make(chan time.Time)
 	asked := make(chan time.Duration, 1)
-	old := newTicker
+	old, oldNow := newTicker, pollNow
 	newTicker = func(d time.Duration) (<-chan time.Time, func()) { asked <- d; return ticks, func() {} }
-	defer func() { newTicker = old }()
+	pollNow = clock.now
+	defer func() { newTicker, pollNow = old, oldNow }()
 	polled := make(chan time.Time, 16)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runRepoPoll(ctx, &config.Config{PollInterval: time.Hour}, clock.now, func() { polled <- clock.now() })
+		runRepoPoll(ctx, &config.Config{PollInterval: time.Hour}, func() { polled <- clock.now() })
 	}()
 	defer func() {
 		cancel()
@@ -217,7 +219,11 @@ func TestTheServerRunsTheRepoPollOnAMinuteCheck(t *testing.T) {
 	if d := <-asked; d != time.Minute {
 		t.Fatalf("the repo poll asked for a %v ticker; want 1m", d)
 	}
-	<-polled // at start
+	select { // at start
+	case <-polled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no poll at start")
+	}
 	send := func() {
 		select {
 		case ticks <- clock.now():
@@ -248,5 +254,20 @@ func TestAShortIntervalIsCheckedAsOftenAsItPolls(t *testing.T) {
 		if got := checkEvery(in); got != want {
 			t.Errorf("checkEvery(%v) = %v; want %v", in, got, want)
 		}
+	}
+}
+
+// The scheduled poll polls the repositories, then rewrites the inbox and the
+// unreplied list, once each, in that order.
+func TestAScheduledPollPollsThenWritesBoth(t *testing.T) {
+	var got []string
+	work := pollWork(
+		func() int { got = append(got, "cycle"); return 0 },
+		func() { got = append(got, "inbox") },
+		func() { got = append(got, "unreplied") },
+	)
+	work()
+	if want := "cycle,inbox,unreplied"; strings.Join(got, ",") != want {
+		t.Errorf("a scheduled poll ran %v; want %s", got, want)
 	}
 }

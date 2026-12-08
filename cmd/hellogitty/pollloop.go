@@ -54,11 +54,24 @@ func checkEvery(interval time.Duration) time.Duration {
 	return pollCheck
 }
 
+// pollNow is the wall clock the repo poll reads. A test replaces it.
+var pollNow = time.Now
+
 // runRepoPoll is the repo poll as the server runs it, until ctx ends: poll
 // every cfg.PollInterval by the wall clock, checked on a ticker of
 // checkEvery.
-func runRepoPoll(ctx context.Context, cfg *config.Config, now func() time.Time, poll func()) {
+func runRepoPoll(ctx context.Context, cfg *config.Config, poll func()) {
 	ticks, stop := newTicker(checkEvery(cfg.PollInterval))
 	defer stop()
-	pollLoop(ctx, cfg.PollInterval, now, ticks, poll)
+	pollLoop(ctx, cfg.PollInterval, pollNow, ticks, poll)
+}
+
+// pollWork is one scheduled poll: poll the repositories, then rewrite the
+// inbox and the unreplied list from what it found.
+func pollWork(cycle func() int, writeInbox, writeUnreplied func()) func() {
+	return func() {
+		cycle()
+		writeInbox()
+		writeUnreplied()
+	}
 }
