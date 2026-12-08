@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/FawwazLawal/hellogitty/internal/config"
 )
 
 // fakeClock is a wall clock the test moves by hand.
@@ -164,5 +166,87 @@ func TestTheRepoPollStopsWithItsContext(t *testing.T) {
 func TestTheRepoPollChecksEveryMinute(t *testing.T) {
 	if pollCheck > time.Minute || pollCheck <= 0 {
 		t.Errorf("pollCheck %v; want a positive check of at most a minute", pollCheck)
+	}
+}
+
+// After the clock goes back past the last poll (set by hand, or corrected),
+// the next check polls and the wait restarts from there, rather than
+// waiting for the clock to catch up.
+func TestTheRepoPollRestartsWhenTheClockGoesBack(t *testing.T) {
+	r := newLoopRig(t, time.Hour)
+	r.clock.advance(-2 * time.Hour)
+	r.tick(t)
+	r.drain(t, 1)
+	r.clock.advance(59 * time.Minute)
+	r.tick(t)
+	r.settle(t)
+	r.none(t)
+	r.clock.advance(time.Minute)
+	r.tick(t)
+	r.drain(t, 1)
+	if got := r.runs[2].Sub(r.runs[1]); got != time.Hour {
+		t.Errorf("the poll after the restart came %v later; want 1h", got)
+	}
+}
+
+// runRepoPoll is what the server starts: it must ask for a one-minute
+// check, not a ticker as long as the interval, and poll on the interval
+// from the config, not on the check.
+func TestTheServerRunsTheRepoPollOnAMinuteCheck(t *testing.T) {
+	clock := &fakeClock{t: time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC)}
+	ticks := make(chan time.Time)
+	asked := make(chan time.Duration, 1)
+	old := newTicker
+	newTicker = func(d time.Duration) (<-chan time.Time, func()) { asked <- d; return ticks, func() {} }
+	defer func() { newTicker = old }()
+	polled := make(chan time.Time, 16)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runRepoPoll(ctx, &config.Config{PollInterval: time.Hour}, clock.now, func() { polled <- clock.now() })
+	}()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("runRepoPoll did not return after its context was canceled")
+		}
+	}()
+	if d := <-asked; d != time.Minute {
+		t.Fatalf("the repo poll asked for a %v ticker; want 1m", d)
+	}
+	<-polled // at start
+	send := func() {
+		select {
+		case ticks <- clock.now():
+		case <-time.After(2 * time.Second):
+			t.Fatal("the loop did not take a tick")
+		}
+	}
+	clock.advance(59 * time.Minute)
+	send()
+	send() // the first was handled
+	select {
+	case at := <-polled:
+		t.Fatalf("polled at %v, before the hour", at)
+	default:
+	}
+	clock.advance(time.Minute)
+	send()
+	select {
+	case <-polled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no poll on the hour")
+	}
+}
+
+// A poll interval under a minute is kept: the check runs as often as it.
+func TestAShortIntervalIsCheckedAsOftenAsItPolls(t *testing.T) {
+	for in, want := range map[time.Duration]time.Duration{30 * time.Second: 30 * time.Second, time.Hour: time.Minute, time.Minute: time.Minute, 0: time.Minute} {
+		if got := checkEvery(in); got != want {
+			t.Errorf("checkEvery(%v) = %v; want %v", in, got, want)
+		}
 	}
 }
