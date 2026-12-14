@@ -8,6 +8,12 @@ number), and the count starts again from there.
 "(baby)", bumps a minor or major version, or invents a name on their own initiative. The patch
 number moves on its own, one per publish.
 
+## The weekly cut
+
+`main` is published as a release **every Sunday at 11:59 PM MST** when `dev` is ahead of `main`.
+A week in which `dev` did not move cuts nothing. A release that skips a step (a page made by hand,
+a workflow that did not run) says so on its page.
+
 ## The number in brackets
 
 People read a release as its version and, in brackets, how many updates it has had since that
@@ -29,7 +35,8 @@ build from source between releases reads, for example, "dev build · after v0.2.
 **Publishing a release:**
 1. Update `cmd/hellogitty/release.txt` to the new tag.
 2. Rename `## Unreleased` in CHANGELOG.md to the new release.
-3. Commit, then tag that commit with an annotated tag ("v0.2.4 - Black Bombay (baby)").
+3. Commit, merge `dev` into `main` with a merge commit, then tag that merge commit with an
+   annotated tag whose message is the release title: "v0.2.0 (4) - Black Bombay (baby)".
 4. Push the commit and the tag.
 
 The release workflow (`.github/workflows/release.yml`) tests, builds for macOS, Linux and Windows,
@@ -51,9 +58,10 @@ fetched, so the same number with different code would break installs with a chec
   part of a tag.
 
 ```
-tag              v0.1.0
-release title    v0.1.0 - Black Bombay (baby)
--version         hellogitty v0.1.0 - Black Bombay (baby)
+tag              v0.2.47
+release title    v0.2.0 (47) - Black Bombay (baby)
+tag message      v0.2.0 (47) - Black Bombay (baby)
+-version         hellogitty v0.2.0 (47) - Black Bombay (baby)
 ```
 
 ## The codename cycle
