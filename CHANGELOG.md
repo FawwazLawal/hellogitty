@@ -5,6 +5,18 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ## Unreleased
 
+## v0.2.0 (47) · Black Bombay (baby) · 2026-12-13
+
+Tag `v0.2.47`.
+
+### Fixed
+
+- A repository poll no longer runs late after the computer wakes from sleep: the poll loop checks every minute and polls by the wall clock, so a poll that fell due during sleep runs on waking, and a clock set back does not stall it. The loop and the scheduled poll are each one tested function. (#371; fixes #370)
+
+### Changed
+
+- `VERSIONING.md` says that a release tag's message is the release title, in the bracket form, and that `main` is published as a release every Sunday at 11:59 PM MST when `dev` is ahead. (part of #369)
+
 ## v0.2.0 (46) · Black Bombay (baby) · 2026-12-06
 
 Tag `v0.2.46`.
