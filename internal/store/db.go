@@ -118,12 +118,18 @@ CREATE TABLE IF NOT EXISTS our_comments (
     commented_at DATETIME NOT NULL,
     UNIQUE(repo_id, issue_number)
 );
+
+CREATE TABLE IF NOT EXISTS kept (
+    name        TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    kept_at     DATETIME NOT NULL
+);
 `
 
 // schemaVersion goes up whenever schema gains a table, so an existing database runs the schema
 // again; every statement in it is CREATE ... IF NOT EXISTS. 2 added first_seen and overlap; 3 added
-// ack; 4 added repo_choice; 5 added cross_references; 6 added our_comments.
-const schemaVersion = 6
+// ack; 4 added repo_choice; 5 added cross_references; 6 added our_comments; 7 added kept.
+const schemaVersion = 7
 
 type Store struct {
 	db *sql.DB
@@ -630,6 +636,30 @@ func (s *Store) latestClosed(repoID int64, n int) ([]ClosedPR, error) {
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Keep stores value as JSON under name, in place of what was there, so that it outlives a restart.
+func (s *Store) Keep(name string, value any, at time.Time) error {
+	b, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO kept (name, value, kept_at) VALUES (?, ?, ?)
+		ON CONFLICT(name) DO UPDATE SET value = excluded.value, kept_at = excluded.kept_at`, name, string(b), ts(&at))
+	return err
+}
+
+// Kept reads what Keep stored under name into value; false when there is nothing.
+func (s *Store) Kept(name string, value any) (bool, error) {
+	var b string
+	err := s.db.QueryRow(`SELECT value FROM kept WHERE name = ?`, name).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, json.Unmarshal([]byte(b), value)
 }
 
 // Ack records that an item was acknowledged. Acknowledging it again keeps the first time.
