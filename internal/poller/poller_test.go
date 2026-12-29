@@ -204,6 +204,42 @@ func TestPollAllContinuesPastFailingRepo(t *testing.T) {
 	}
 }
 
+// A check that fails leaves the time of the last good one.
+func TestAFailedPollKeepsTheLastPoll(t *testing.T) {
+	gone := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if gone && strings.HasSuffix(r.URL.Path, "/pulls") { // the last thing asked
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `[]`)
+	}))
+	defer srv.Close()
+	st, err := store.Open(filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	gh := github.New("t")
+	gh.BaseURL = srv.URL
+	first := time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
+	now := first
+	p := &Poller{GH: gh, Store: st, Now: func() time.Time { return now },
+		Targets: func() ([]Target, error) { return []Target{{Owner: "o", Name: "r"}}, nil }}
+	for _, hour := range []int{0, 1} {
+		now, gone = first.Add(time.Duration(hour)*time.Hour), hour > 0
+		if err := p.PollAll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if failed := len(p.Status().Errors) > 0; failed != gone {
+			t.Fatalf("hour %d: failed %v; want %v", hour, failed, gone)
+		}
+		if r, _ := st.RepoByName("o", "r"); r == nil || r.LastPoll == nil || !r.LastPoll.Equal(first) {
+			t.Errorf("hour %d: %+v; want the last poll at %v", hour, r, first)
+		}
+	}
+}
+
 func TestClosingCommentSkipsBotsAndCIStatus(t *testing.T) {
 	closed := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	before := closed.Add(-time.Hour)
