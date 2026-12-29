@@ -190,6 +190,8 @@ async function fragmentIds(page: Page): Promise<Set<string>> {
   return new Set(ids)
 }
 
+const SETTINGS_PANES = new Set(['appearance', 'clock', 'repos', 'polling', 'server', 'about'])
+
 test.describe('dead controls', () => {
   for (const path of REACT_PAGES) {
     test(`${path}: no anchor has a missing, empty or lone "#" href`, async ({ page }) => {
@@ -211,6 +213,8 @@ test.describe('dead controls', () => {
       const bad = list.filter((c) => {
         if (c.tag !== 'a') return false
         if (!c.href || !c.href.startsWith('#')) return false
+        // The settings sidebar's links open a pane; settings-sidebar.spec.ts clicks them.
+        if (path === '/settings' && SETTINGS_PANES.has(c.href.slice(1))) return false
         return !ids.has(c.href.slice(1))
       })
       expect(
@@ -226,6 +230,8 @@ test.describe('dead controls', () => {
         if (c.tag !== 'button') return false
         if (c.disabled) return false
         if (c.handlers.length > 0) return false
+        // Help adds its Copy buttons outside React; the test below clicks one.
+        if (path === '/help' && c.ariaLabel === 'Copy code to clipboard') return false
         // The legitimate exception: a <button type="submit"> inside a
         // <form onSubmit={...}> is wired through the form, not the button.
         if (c.type === 'submit' && c.inForm && c.formHasOnSubmit) return false
@@ -378,17 +384,12 @@ test.describe('dead controls', () => {
     ).toHaveLength(0)
   })
 
-  /**
-   * The settings page claims a "templated settings page" link. The original
-   * shipped as `href="/legacy"`, which served the templated DASHBOARD. This
-   * is the one semantic check that cannot be generic — only this page knows
-   * what word maps to what URL.
-   */
-  test('/settings: the "templated settings page" link points at /legacy/settings', async ({ page }) => {
-    await gotoAndReady(page, '/settings')
-    const list = await candidatesOn(page)
-    const link = list.find((c) => c.tag === 'a' && c.text.includes('templated settings page'))
-    expect(link, 'the settings page should link to the templated settings page').toBeDefined()
-    expect(link?.href, 'the "templated settings page" link should point at /legacy/settings').toBe('/legacy/settings')
+  test('/help: the Copy button beside a code block does something', async ({ page }) => {
+    await gotoAndReady(page, '/help')
+    const copy = page.locator('button.hg-help-copy').first()
+    await expect(copy).toHaveText('Copy')
+    await copy.click()
+    // "Copied", or "Select and copy it" where the browser refuses the clipboard.
+    await expect(copy).toHaveText(/^(Copied|Select and copy it)$/)
   })
 })

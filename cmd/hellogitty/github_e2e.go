@@ -39,11 +39,10 @@ func githubClient(cfg *config.Config) (*github.Client, error) {
 	if _, err := os.Stat(cfg.Path(markerFile)); err != nil {
 		return nil, fmt.Errorf("%s has no %s file; this build runs only in a folder made for the tests", cfg.Dir, markerFile)
 	}
-	hc := &http.Client{Transport: onlyTo(base.Host)}
 	gh := github.New(fakeToken)
 	gh.BaseURL = base.String()
-	gh.HTTP = hc
-	security.UseTestServer(base.String()+"/nvd", hc)
+	gh.HTTP.Transport = onlyTo(base.Host) // the client's own checks stay
+	security.UseTestServer(base.String()+"/nvd", &http.Client{Transport: onlyTo(base.Host)})
 	log.Printf("browser test build: made-up GitHub at %s, GITHUB_TOKEN is not read", base)
 	return gh, nil
 }
