@@ -42,6 +42,8 @@ func TestThePagesReadsUseTheirIndex(t *testing.T) {
 	}
 }
 
+var pageIndexes = []string{"issues_by_repo", "issues_by_created", "issues_by_updated", "pulls_denied", "pulls_by_end"}
+
 // Rows with the same time come with the higher number first, however they were stored, and the first
 // ones are the ones a limit keeps.
 func TestTheSameTimeGoesByNumber(t *testing.T) {
@@ -69,35 +71,46 @@ func TestTheSameTimeGoesByNumber(t *testing.T) {
 		return out
 	}
 	all := []int{11, 10, 9, 8, 7, 6, 5, 4, 3, 2}
-	rep, err := s.Report(4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var denied, closed []int
-	for _, d := range rep[0].DeniedPRs {
-		denied = append(denied, d.Number)
-	}
-	for _, c := range rep[0].LatestClosed {
-		closed = append(closed, c.Number)
-	}
-	recent, _ := s.RecentIssues(at)
-	top, _ := s.TopOpenIssues(3)
-	page, total, _ := s.PageOpenIssues(at, 2, 3)
-	found, _, _ := s.SearchOpenIssues(at, "i", 0, 3)
-	for _, c := range []struct {
-		name      string
-		got, want []int
-	}{
-		{"newest issues", numbers(rep[0].NewestIssues), all[:8]}, {"denied", denied, []int{111, 110, 109, 108}},
-		{"latest closed", closed, []int{111, 110, 109, 108, 107, 106}}, {"recent", numbers(recent), all}, {"top", numbers(top), all[:3]},
-		{"second page", numbers(page), all[2:5]}, {"search", numbers(found), all[:3]},
-	} {
-		if !slices.Equal(c.got, c.want) {
-			t.Errorf("%s: %v, want %v", c.name, c.got, c.want)
+	// An index hands out equal times in its own order, which hides a query that forgets to ask for
+	// one. So the same again without them.
+	for _, when := range []string{"with the indexes", "without them"} {
+		if when == "without them" {
+			for _, name := range pageIndexes {
+				if _, err := s.db.Exec(`DROP INDEX ` + name); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
-	}
-	if total != 10 || rep[0].OpenIssuesTotal != 10 || rep[0].DeniedPRsTotal != 10 {
-		t.Errorf("totals %d, %d, %d; want 10", total, rep[0].OpenIssuesTotal, rep[0].DeniedPRsTotal)
+		rep, err := s.Report(4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var denied, closed []int
+		for _, d := range rep[0].DeniedPRs {
+			denied = append(denied, d.Number)
+		}
+		for _, c := range rep[0].LatestClosed {
+			closed = append(closed, c.Number)
+		}
+		recent, _ := s.RecentIssues(at)
+		top, _ := s.TopOpenIssues(3)
+		page, total, _ := s.PageOpenIssues(at, 2, 3)
+		found, _, _ := s.SearchOpenIssues(at, "i", 0, 3)
+		for _, c := range []struct {
+			name      string
+			got, want []int
+		}{
+			{"newest issues", numbers(rep[0].NewestIssues), all[:8]}, {"denied", denied, []int{111, 110, 109, 108}},
+			{"latest closed", closed, []int{111, 110, 109, 108, 107, 106}}, {"recent", numbers(recent), all}, {"top", numbers(top), all[:3]},
+			{"second page", numbers(page), all[2:5]}, {"search", numbers(found), all[:3]},
+		} {
+			if !slices.Equal(c.got, c.want) {
+				t.Errorf("%s, %s: %v, want %v", when, c.name, c.got, c.want)
+			}
+		}
+		if total != 10 || rep[0].OpenIssuesTotal != 10 || rep[0].DeniedPRsTotal != 10 {
+			t.Errorf("%s: totals %d, %d, %d; want 10", when, total, rep[0].OpenIssuesTotal, rep[0].DeniedPRsTotal)
+		}
 	}
 }
 
@@ -116,7 +129,7 @@ func TestAnOlderDatabaseGainsTheIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := count(s)
-	for _, name := range []string{"issues_by_repo", "issues_by_created", "issues_by_updated", "pulls_denied", "pulls_by_end"} {
+	for _, name := range pageIndexes {
 		if _, err := s.db.Exec(`DROP INDEX ` + name); err != nil {
 			t.Fatal(err)
 		}
