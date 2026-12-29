@@ -103,13 +103,25 @@ describe('useLayout — non-popup persists', () => {
 
     act(() => result.current.dispatch({ type: 'toggle-hidden', id: 'tracked' }))
 
-    expect(s.setItemCalls.length).toBe(1)
+    // An edit by hand is saved twice: as the layout in use, and as the viewer's own to come back to.
+    expect(s.setItemCalls.map(([k]) => k)).toEqual([STORAGE_KEYS.layout, STORAGE_KEYS.custom])
+    expect(s.setItemCalls[1][1]).toBe(s.setItemCalls[0][1])
     const [key, value] = s.setItemCalls[0]
     expect(key).toBe(STORAGE_KEYS.layout)
     const written = JSON.parse(value)
     expect(written.version).toBe(1)
     expect(written.state.preset).toBe('custom')
     expect(written.state.hidden).toContain('tracked')
+  })
+
+  it("picking a preset leaves the viewer's own arrangement where it was", () => {
+    const s = new SpyStorage()
+    const { result } = renderHook(() => useLayout({ search: '', configDefault: null, storage: s }))
+    act(() => result.current.dispatch({ type: 'toggle-hidden', id: 'tracked' }))
+    const own = s.getItem(STORAGE_KEYS.custom)
+    act(() => result.current.dispatch({ type: 'select-preset', preset: 'focus' }))
+    expect(s.getItem(STORAGE_KEYS.custom)).toBe(own)
+    expect(JSON.parse(s.getItem(STORAGE_KEYS.layout)!).state.preset).toBe('focus')
   })
 
   it('a failed write surfaces as writeError, not silence', () => {
@@ -213,7 +225,7 @@ describe('useLayout — the spy proves calls were made', () => {
       useLayout({ search: '', configDefault: null, storage: s }),
     )
     act(() => result.current.dispatch({ type: 'toggle-hidden', id: 'tracked' }))
-    expect(setItem).toHaveBeenCalledTimes(1)
+    expect(setItem).toHaveBeenCalledTimes(2)
     expect(setItem.mock.calls[0]?.[0]).toBe(STORAGE_KEYS.layout)
   })
 })

@@ -36,6 +36,9 @@
           }
           if (vt) document.documentElement.setAttribute('data-visual-theme', vt);
 
+          // Shortcuts turned off in Settings: the handlers read this attribute (src/lib/shortcuts.ts).
+          if (localStorage.getItem('hellogitty-shortcuts') === 'off') document.documentElement.dataset.shortcuts = 'off';
+
           var t = localStorage.getItem('hellogitty-theme');
           if (t === 'light' || t === 'dark' || t === 'amoled') {
             document.documentElement.setAttribute('data-theme', t);

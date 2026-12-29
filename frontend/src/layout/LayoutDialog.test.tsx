@@ -221,3 +221,19 @@ describe('LayoutDialog — open / close', () => {
     expect(closed).toBe(true)
   })
 })
+
+describe('LayoutDialog — Custom', () => {
+  it('brings back the arrangement last made by hand, with its way back to the preset', () => {
+    const storage = new FakeStorage()
+    const mine = reduce(defaultLayout(), { type: 'toggle-hidden', id: 'feed' })
+    storage.plant(STORAGE_KEYS.custom, JSON.stringify({ version: 1, state: mine }))
+    render(<Harness initial={reduce(defaultLayout(), { type: 'select-preset', preset: 'focus' })} storage={storage} />)
+    const custom = screen.getByRole('button', { name: 'Custom' })
+    expect(custom.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(custom)
+    expect(custom.getAttribute('aria-pressed')).toBe('true')
+    expect((screen.getByLabelText('Show feed') as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByLabelText('Show tracked') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('button', { name: 'Reset to Everything' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+})

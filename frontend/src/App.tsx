@@ -25,6 +25,8 @@ import { usePageTitle } from './hooks/usePageTitle'
 import { useLayout } from './layout/useLayout'
 import { useShortcuts } from './layout/useShortcuts'
 import { PanelSlot } from './layout/PanelSlot'
+import { FoldAllButton } from './layout/FoldAllButton'
+import { useHelpShortcut } from './lib/shortcuts'
 import type { PanelId } from './layout/schema'
 
 /*
@@ -333,7 +335,9 @@ export default function App() {
     configDefault: settings.data?.config.layoutDefault ?? null,
     search: typeof location !== 'undefined' ? location.search : '',
   })
-  useShortcuts({ state: layout.state, dispatch: layout.dispatch })
+  // Only where the panels are: on any other page, c would collapse a dashboard nobody is looking at, and save it so.
+  useShortcuts({ state: layout.state, dispatch: layout.dispatch, target: view === 'dashboard' ? undefined : null })
+  useHelpShortcut()
   const [layoutOpen, setLayoutOpen] = useState(false)
 
   const liveTiles = dashboard.isSuccess ? dashboard.data?.kpis : undefined
@@ -431,6 +435,7 @@ export default function App() {
         </div>
 
         <div className="mt-2 flex items-center justify-end gap-2">
+          <FoldAllButton state={layout.state} dispatch={layout.dispatch} />
           <button
             type="button"
             onClick={() => setLayoutOpen(true)}
@@ -513,6 +518,7 @@ export default function App() {
               onClose={() => setLayoutOpen(false)}
               state={layout.state}
               dispatch={layout.dispatch}
+              panelNames={PANEL_NAMES}
             />
           </Suspense>
         )}

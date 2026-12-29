@@ -151,7 +151,9 @@ export function reduce(state: LayoutState, action: LayoutAction): LayoutState {
     // reads "Reset to <name>".
     case 'select-preset': {
       if (action.userPreset) {
-        return normalize({ ...action.userPreset, preset: action.preset, base: undefined })
+        // Going back to Custom keeps what it drifted from, so Reset still knows where to go.
+        const base = action.preset === 'custom' ? action.userPreset.base : undefined
+        return normalize({ ...action.userPreset, preset: action.preset, base })
       }
       const builtin = (PRESETS as Record<string, LayoutState | undefined>)[action.preset as string]
       if (!builtin) return state
