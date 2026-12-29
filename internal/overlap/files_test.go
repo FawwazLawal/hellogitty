@@ -26,6 +26,8 @@ type fakeRepo struct {
 	gone    []string            // files that are no longer on main
 	added   []string            // of mine, files that never were
 	failing bool
+	trouble string   // an error GitHub gives beside the data
+	unread  []string // files whose fields come back null with it
 	asked   []string
 }
 
@@ -39,11 +41,19 @@ func (f *fakeRepo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := map[string]json.RawMessage{}
+	var said []string
+	if f.trouble != "" {
+		said = append(said, f.trouble)
+	}
 	for j := range watchedPath {
 		for _, file := range f.mine {
 			if strings.Contains(req.Query, fmt.Sprintf("f%d: file(path: %q)", j, file)) {
 				target[fmt.Sprintf("f%d", j)] = json.RawMessage(`{"oid":"1"}`)
 				if slices.Contains(f.gone, file) || slices.Contains(f.added, file) {
+					target[fmt.Sprintf("f%d", j)] = json.RawMessage("null")
+					said = append(said, "Could not resolve file for path '"+file+"'.")
+				}
+				if slices.Contains(f.unread, file) {
 					target[fmt.Sprintf("f%d", j)] = json.RawMessage("null")
 				}
 			}
@@ -61,7 +71,11 @@ func (f *fakeRepo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, file := range f.added {
 		mine = strings.Replace(mine, fmt.Sprintf(`{"path":%q,"changeType":"MODIFIED"}`, file), fmt.Sprintf(`{"path":%q,"changeType":"ADDED"}`, file), 1)
 	}
-	fmt.Fprintf(w, `{"data":{"rateLimit":{"cost":1,"remaining":4000},"repo":{"others":{"totalCount":%d,"nodes":[%s]},
+	var errs []string
+	for _, m := range said {
+		errs = append(errs, fmt.Sprintf(`{"message":%q}`, m))
+	}
+	fmt.Fprintf(w, `{"errors":[`+strings.Join(errs, ",")+`],"data":{"rateLimit":{"cost":1,"remaining":4000},"repo":{"others":{"totalCount":%d,"nodes":[%s]},
 		"p0":{"baseRefName":"main","files":%s,"baseRef":{"target":%s}}}}}`, len(f.others), strings.Join(f.others, ","), mine, history)
 }
 
@@ -330,5 +344,67 @@ func TestOnlyTheFirstRunIsQuiet(t *testing.T) {
 	}
 	if m := marksOf(t, w, 20, "file-pr-11"); m != nil {
 		t.Errorf("a pull request opened later: marks %v; want none", m)
+	}
+}
+
+// When GitHub could not read a part of the answer, a file whose field came back null is not taken
+// for a deleted one. What did come is reported, the pull request counts as partly checked, and
+// the repository's first run is not over.
+func TestAPartOfTheAnswerThatDidNotCome(t *testing.T) {
+	f := &fakeRepo{mine: []string{"src/a.go"}, others: []string{otherPR(11, "ann", "main", "src/a.go")},
+		commits: map[string][]string{"src/a.go": {commitOn("dddd", "bob", 0)}},
+		trouble: "Something went wrong while executing your query.", unread: []string{"src/a.go"}}
+	w := filesWatcher(t, f)
+	for _, run := range []string{"first", "second"} {
+		res, err := w.RunFiles(context.Background(), "me", yourPR)
+		if err == nil || !strings.Contains(err.Error(), "Something went wrong") {
+			t.Fatalf("%s run: %v; want GitHub's error", run, err)
+		}
+		if run == "first" && len(res.Reported) != 2 {
+			t.Errorf("reported %+v; want what came", res.Reported)
+		}
+	}
+	if m := marksOf(t, w, 10, "file-commit-dddd"); slices.Contains(m, MarkGone) {
+		t.Errorf("marks %v; want nothing said of a deleted file", m)
+	}
+	if !w.PartlyChecked("acme/rocket", 10) {
+		t.Error("not said to be partly checked")
+	}
+	f.trouble, f.unread = "", nil
+	f.others = append(f.others, otherPR(12, "bob", "main", "src/a.go"))
+	runFiles(t, w)
+	if m := marksOf(t, w, 10, "file-pr-12"); !slices.Equal(m, []string{MarkQuiet}) {
+		t.Errorf("the first complete answer: marks %v; want it quiet", m)
+	}
+	if w.PartlyChecked("acme/rocket", 10) {
+		t.Error("still partly checked after a complete answer")
+	}
+	// The same when the files are known already, so that one request is all there is.
+	f.trouble = "Something went wrong while executing your query."
+	res, err := w.RunFiles(context.Background(), "me", yourPR)
+	if err == nil || res.Requests != 1 || !w.PartlyChecked("acme/rocket", 10) {
+		t.Errorf("%d requests, %v, partly checked %v; want one, GitHub's error, and partly", res.Requests, err, w.PartlyChecked("acme/rocket", 10))
+	}
+}
+
+// Two of your pull requests into two branches change one file, which is gone from only one of them.
+func TestAFileMissingFromOneBranchOnly(t *testing.T) {
+	history := `"h0":{"nodes":[` + commitOn("dddd", "bob", 0) + `]}`
+	pull := func(base, file string) string {
+		return `{"baseRefName":"` + base + `","files":` + files("src/a.go") + `,"baseRef":{"target":{"f0":` + file + `,` + history + `}}}`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"errors":[{"message":"Could not resolve file for path 'src/a.go'."}],"data":{"rateLimit":{"cost":1,"remaining":4000},
+			"repo":{"others":{"totalCount":0,"nodes":[]},"p0":`+pull("main", "null")+`,"p1":`+pull("v1", `{"oid":"1"}`)+`}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	w := filesWatcher(t, &fakeRepo{})
+	w.GH.BaseURL = srv.URL
+	created := yourPR[0].CreatedAt
+	if _, err := w.RunFiles(context.Background(), "me", []Pull{{Repo: "acme/rocket", Number: 10, CreatedAt: created}, {Repo: "acme/rocket", Number: 20, CreatedAt: created}}); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := marksOf(t, w, 10, "file-commit-dddd"), marksOf(t, w, 20, "file-commit-dddd"); !slices.Contains(a, MarkGone) || slices.Contains(b, MarkGone) {
+		t.Errorf("marks: gone from its branch %v, still there %v; want only the first gone", a, b)
 	}
 }

@@ -7,6 +7,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Added
 
+- HelloGitty reports other people's changes to the files your open pull requests change: another open pull request into the same branch, or a commit that landed on it. They are shown on the pull request's row and reach `inbox.json` as a new kind of entry, `pr_file_overlap`, once each. (fixes #360)
 - An edit of a comment after your last word, and a comment on a pull request after it was merged or closed, are your move and reach the inbox. A maintainer's reaction to your comment counts as an answer, and so does yours to theirs. (#373, #348, #349, #350)
 
 ### Fixed

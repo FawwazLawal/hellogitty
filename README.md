@@ -255,7 +255,7 @@ script can act on it without calling GitHub:
 ```
 
 `kind` is `pr_comment`, `pr_review`, `pr_state`, `pr_label`, `pr_bot`, `new_issue`, `issue_comment` (a reply that made an
-issue your move), `watched_issue`, `issue_overlap` or `issue_similar`
+issue your move), `watched_issue`, `issue_overlap`, `issue_similar` or `pr_file_overlap`
 (see [someone else's work](#someone-elses-work)). A pull request of yours closed without merging is a `pr_state` entry that names who closed it and
 quotes what they said, or says "with no comment" when they said nothing. `pr_label` is one entry
 per label added to a pull request of yours, unless the label is known to be harmless (size and area
@@ -310,6 +310,18 @@ It is built to stay quiet, because a watcher that reports everything gets ignore
   nor do mentions from repositories outside the issue's organisation.
 
 A check of about 50 issues costs about 6 points of GitHub's 5,000-point GraphQL hour.
+
+**The same files.** On the same schedule, HelloGitty looks for other people's changes to the files
+your open pull requests change, in repositories you don't own. Each is one `pr_file_overlap` entry,
+reported once: another open pull request into the same branch, or a commit that landed on that
+branch since you opened yours. When the other pull request lands, the entry stays the same one. It
+has `"priority": "high"` when the change deleted or renamed one of your files, or when it has landed
+and GitHub reports a conflict on your pull request. An edit to a changelog or a lock file doesn't
+count, bots never do, and what overlapped already when you first ran a version with this check is
+shown on the page only. The page and the inbox show at most three for each pull request; the third
+says how many more there are. One request covers a repository. Files past the first 100 of a pull
+request, the history of files past the first 20, and pull requests past the 50 updated last are not
+read; the log and the page then say "partly checked".
 
 ## Pipeline stages
 

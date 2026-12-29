@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FawwazLawal/hellogitty/internal/github"
 	"github.com/FawwazLawal/hellogitty/internal/store"
 )
 
@@ -358,19 +359,22 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 		fmt.Fprintf(&q, "    p%d: pullRequest(number: %d) { baseRefName files(first: %d) { totalCount nodes { path changeType } } %s }\n", i, p.Number, filesPerPR, history)
 	}
 	q.WriteString("  }\n}")
-	repo, err := w.askRepo(ctx, q.String(), res)
-	if err != nil {
+	got, err := w.askRepo(ctx, q.String(), res)
+	if err != nil || got.partial != nil {
 		for _, p := range ps {
 			partly[Key(p.Repo, p.Number)] = true
 		}
+	}
+	if err != nil {
 		return nil, err
 	}
+	partial := got.partial
 
 	var others struct {
 		TotalCount int         `json:"totalCount"`
 		Nodes      []otherNode `json:"nodes"`
 	}
-	json.Unmarshal(repo["others"], &others)
+	json.Unmarshal(got.fields["others"], &others)
 	if others.TotalCount > otherPRs {
 		res.Limits = append(res.Limits, fmt.Sprintf("%s: %d of %d open pull requests", ps[0].Repo, otherPRs, others.TotalCount))
 	}
@@ -379,7 +383,7 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 	mine, onBase := map[int][]string{}, map[int]map[string]bool{}
 	var again []int
 	for i, p := range ps {
-		pr := pullAt(repo, i)
+		pr := pullAt(got.fields, i)
 		if pr.Files == nil {
 			partly[Key(p.Repo, p.Number)] = true
 			continue // GitHub did not answer for it this time
@@ -409,10 +413,10 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 			again = append(again, i)
 			continue
 		}
-		out[p.Number] = append(out[p.Number], landed(pr, p, login, files, base)...)
+		out[p.Number] = append(out[p.Number], landed(pr, p, login, files, base, got.missing)...)
 	}
 	if len(again) == 0 {
-		return out, nil
+		return out, partial
 	}
 
 	q.Reset()
@@ -421,21 +425,31 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 		fmt.Fprintf(&q, "    p%d: pullRequest(number: %d) { %s }\n", i, ps[i].Number, historyOf(ps[i], mine[ps[i].Number]))
 	}
 	q.WriteString("  }\n}")
-	repo, err = w.askRepo(ctx, q.String(), res)
-	for _, i := range again {
-		if err != nil {
-			// The history was not read: ask for it again next time.
-			delete(next, Key(ps[i].Repo, ps[i].Number))
-			partly[Key(ps[i].Repo, ps[i].Number)] = true
-			continue
-		}
-		out[ps[i].Number] = append(out[ps[i].Number], landed(pullAt(repo, i), ps[i], login, mine[ps[i].Number], onBase[ps[i].Number])...)
+	got, err = w.askRepo(ctx, q.String(), res)
+	if err == nil {
+		err = got.partial
 	}
-	return out, err
+	for _, i := range again {
+		k := Key(ps[i].Repo, ps[i].Number)
+		if err != nil {
+			// The history was not read, or not in full: ask for it again next time.
+			delete(next, k)
+			partly[k] = true
+		}
+		out[ps[i].Number] = append(out[ps[i].Number], landed(pullAt(got.fields, i), ps[i], login, mine[ps[i].Number], onBase[ps[i].Number], got.missing)...)
+	}
+	return out, errors.Join(partial, err)
 }
 
-// askRepo runs one request about one repository and returns its fields.
-func (w *Watcher) askRepo(ctx context.Context, q string, res *FilesResult) (map[string]json.RawMessage, error) {
+// answer is what GitHub said about one repository.
+type answer struct {
+	fields  map[string]json.RawMessage
+	missing map[string]bool // files that are not on the branch asked about
+	partial error           // set when something else asked for did not come: a field that is null then says nothing
+}
+
+// askRepo runs one request about one repository.
+func (w *Watcher) askRepo(ctx context.Context, q string, res *FilesResult) (answer, error) {
 	var data map[string]json.RawMessage
 	cost, remaining, partial, err := w.query(ctx, q, &data)
 	res.Requests++
@@ -444,17 +458,33 @@ func (w *Watcher) askRepo(ctx context.Context, q string, res *FilesResult) (map[
 		res.Remaining = remaining
 	}
 	if err != nil {
-		return nil, err
+		return answer{}, err
 	}
-	var repo map[string]json.RawMessage
-	json.Unmarshal(data["repo"], &repo)
-	if len(repo) == 0 {
+	a := answer{missing: map[string]bool{}}
+	json.Unmarshal(data["repo"], &a.fields)
+	if len(a.fields) == 0 {
 		if partial != nil {
-			return nil, partial
+			return answer{}, partial
 		}
-		return nil, errors.New("GitHub has no such repository")
+		return answer{}, errors.New("GitHub has no such repository")
 	}
-	return repo, nil
+	// A file that is not there comes back as null and as an error that names it. So does anything
+	// GitHub could not read in time, with another error.
+	var ge *github.GraphQLError
+	if errors.As(partial, &ge) {
+		var rest []string
+		for _, m := range ge.Messages {
+			if f, ok := strings.CutPrefix(m, "Could not resolve file for path '"); ok {
+				a.missing[strings.TrimSuffix(f, "'.")] = true
+			} else {
+				rest = append(rest, m)
+			}
+		}
+		if len(rest) > 0 {
+			a.partial = &github.GraphQLError{Messages: rest}
+		}
+	}
+	return a, nil
 }
 
 // ownNode is one of your pull requests, as askRepo's answer has it.
@@ -475,7 +505,7 @@ func pullAt(repo map[string]json.RawMessage, i int) (n ownNode) {
 // landed reads the commits on p's base branch that changed files: one change per pull request they
 // came with, or per commit without one. A file that was on the base branch and is missing now went
 // with the newest of them.
-func landed(pr ownNode, p Pull, login string, files []string, onBase map[string]bool) []Change {
+func landed(pr ownNode, p Pull, login string, files []string, onBase, missing map[string]bool) []Change {
 	at := map[string]int{}
 	var out []Change
 	for j, f := range files[:min(len(files), watchedPath)] {
@@ -483,8 +513,8 @@ func landed(pr ownNode, p Pull, login string, files []string, onBase map[string]
 			Nodes []commitNode `json:"nodes"`
 		}
 		json.Unmarshal(pr.BaseRef.Target["h"+strconv.Itoa(j)], &history)
-		still, asked := pr.BaseRef.Target["f"+strconv.Itoa(j)]
-		gone := asked && string(still) == "null" && onBase[f]
+		// The error does not name the branch, and two of your pull requests can have two.
+		gone := missing[f] && string(pr.BaseRef.Target["f"+strconv.Itoa(j)]) == "null" && onBase[f]
 		if isEveryones(f) && !gone {
 			continue
 		}

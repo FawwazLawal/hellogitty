@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FawwazLawal/hellogitty/internal/store"
 )
@@ -82,5 +83,21 @@ func TestPartlyReports(t *testing.T) {
 	}
 	if open := w.FilePulls(); len(open) != 1 || !open["acme/rocket#10"] {
 		t.Errorf("pull requests %v", open)
+	}
+}
+
+// A pair that was there when the check was switched on is news once something changes: here the
+// other pull request lands in a later run. A mark of the same run changes nothing.
+func TestAQuietPairThatLandsIsNews(t *testing.T) {
+	at := func(o store.Overlap, hour int) store.Overlap {
+		o.ReportedAt = now.Add(time.Duration(hour) * time.Hour)
+		return o
+	}
+	for later, quiet := range map[int]bool{0: true, 1: false} {
+		got := Pairs([]store.Overlap{at(rowOf(10, "file-pr-11", "open"), 0), at(rowOf(10, MarkLanded+"file-pr-11", "merged"), later), at(rowOf(10, MarkQuiet+"file-pr-11", "open"), 0)},
+			map[string]bool{"acme/rocket#10": true})
+		if len(got) != 1 || got[0].Quiet != quiet || !got[0].Landed {
+			t.Errorf("landed %d hours later: %+v; want quiet %v", later, got, quiet)
+		}
 	}
 }

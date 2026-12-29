@@ -30,14 +30,14 @@ type Pair struct {
 	store.Overlap
 	Landed bool // the change is on the base branch
 	Gone   bool // it deleted or renamed a shared file
-	Quiet  bool // it was there when the check was switched on
+	Quiet  bool // it was there when the check was switched on, and nothing has changed since
 }
 
 // Pairs reads the pairs of the pull requests in open, by Key, out of the overlap table's rows, in
 // the order they were recorded, those that removed a shared file first: at most maxPairs for each
 // pull request.
 func Pairs(rows []store.Overlap, open map[string]bool) []Pair {
-	at := map[string]int{}
+	at, news := map[string]int{}, map[string]bool{}
 	byPull := map[string][]Pair{}
 	var order []string
 	for _, o := range rows {
@@ -70,11 +70,17 @@ func Pairs(rows []store.Overlap, open map[string]bool) []Pair {
 				continue // it says nothing new
 			}
 			p.Summary, p.URL = o.Summary, o.URL
+			if o.ReportedAt.After(p.ReportedAt) {
+				news[k+" "+signal] = true
+			}
 		}
 	}
 	var out []Pair
 	for _, k := range order {
 		ps := byPull[k]
+		for i := range ps {
+			ps[i].Quiet = ps[i].Quiet && !news[k+" "+ps[i].Signal]
+		}
 		slices.SortStableFunc(ps, func(a, b Pair) int {
 			switch {
 			case a.Gone == b.Gone:
