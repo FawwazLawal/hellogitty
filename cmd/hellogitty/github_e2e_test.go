@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/FawwazLawal/hellogitty/internal/config"
+	"github.com/FawwazLawal/hellogitty/internal/security"
 )
 
 func TestTestAPIAcceptsOnlyThisMachine(t *testing.T) {
@@ -98,5 +99,52 @@ func TestTestBuildRefusesOtherHosts(t *testing.T) {
 		if err == nil || reached {
 			t.Errorf("%s: err %v, other host reached %v", how, err, reached)
 		}
+	}
+}
+
+// The vulnerability lookup has a client of its own, which follows redirects.
+func TestTestBuildKeepsTheVulnerabilityLookupHere(t *testing.T) {
+	reached, asked := false, false
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached = true
+		w.Write([]byte(`{"vulnerabilities":[]}`))
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Path == "/nvd"
+		http.Redirect(w, r, other.URL+"/x", http.StatusFound)
+	}))
+	defer srv.Close()
+	t.Setenv(apiEnv, srv.URL)
+	if _, err := githubClient(e2eConfig(t, true)); err != nil {
+		t.Fatal(err)
+	}
+	c := security.NewCache(0)
+	c.Refresh()
+	if !asked || reached || c.Get().Error == "" {
+		t.Fatalf("the made-up server asked %v, the other host reached %v, error %q", asked, reached, c.Get().Error)
+	}
+}
+
+// The client also checks addresses itself, so its connections are tried here directly.
+func TestTestBuildConnectsToOneAddress(t *testing.T) {
+	here := httptest.NewServer(http.NotFoundHandler())
+	defer here.Close()
+	other := httptest.NewServer(http.NotFoundHandler())
+	defer other.Close()
+	t.Setenv(apiEnv, here.URL)
+	gh, err := githubClient(e2eConfig(t, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := gh.HTTP.Transport.(*http.Transport).DialContext
+	c, err := dial(context.Background(), "tcp", here.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("its own address: %v", err)
+	}
+	c.Close()
+	if c, err := dial(context.Background(), "tcp", other.Listener.Addr().String()); err == nil {
+		c.Close()
+		t.Fatal("another address was connected to")
 	}
 }
