@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -23,6 +24,7 @@ const (
 	filesPerPR  = 100 // the files read of one pull request
 	watchedPath = 20  // the files of yours whose history on the base branch is read
 	perPath     = 5   // the commits read for one file
+	crowd       = 5   // a file that so many other open pull requests change is everyone's
 )
 
 // Pull is one of your open pull requests.
@@ -43,6 +45,7 @@ type Change struct {
 	At     time.Time // opened, or landed
 	Files  []string  // the shared files, sorted
 	Gone   []string  // those of them it deleted or renamed, sorted
+	Crowd  bool      // the shared files are all files everyone changes, and none is gone
 }
 
 // Landed reports whether the change is on the base branch.
@@ -63,6 +66,8 @@ const (
 	MarkLanded = "landed-" // the other pull request has landed
 	MarkGone   = "gone-"   // the change deleted or renamed a shared file
 	MarkQuiet  = "quiet-"  // it was there when this check was switched on: shown, not announced
+	MarkCrowd  = "crowd-"  // it shares only files that everyone changes: not shown
+	MarkShares = "shares-" // it did, and now shares another file too: shown again
 )
 
 func (c Change) marks(quiet bool) []string {
@@ -116,6 +121,52 @@ func telling(files []string) []string {
 	return slices.DeleteFunc(slices.Clone(files), isEveryones)
 }
 
+// crowded lists the files that at least crowd of the open pull requests in others change, whoever
+// they are by, except login.
+func crowded(others []otherNode, login string) map[string]bool {
+	n := map[string]int{}
+	for _, o := range others {
+		if strings.EqualFold(o.Author.name(), login) {
+			continue
+		}
+		for _, f := range o.Files.paths() {
+			n[f]++
+		}
+	}
+	out := map[string]bool{}
+	for f, c := range n {
+		if c >= crowd {
+			out[f] = true
+		}
+	}
+	return out
+}
+
+// busyFiles adds to busy the files of repo that were everyone's before, and records the new ones. A
+// file stays so when fewer pull requests change it for a while: they would all read as new otherwise.
+func (w *Watcher) busyFiles(repo string, busy map[string]bool, known map[string]bool, now time.Time) map[string]bool {
+	k := Key(repo, 0) + " " + fileBusy
+	for f := range busy {
+		if !known[k+f] {
+			if err := w.Store.AddOverlap(store.Overlap{Repo: repo, Signal: fileBusy + f, OccurredAt: now, ReportedAt: now}); err != nil {
+				continue // it is recorded at a later run
+			}
+			known[k+f] = true
+		}
+	}
+	for s := range known {
+		if f, ok := strings.CutPrefix(s, k); ok {
+			busy[f] = true
+		}
+	}
+	return busy
+}
+
+// onlyCrowd reports whether files has nothing but files everyone changes.
+func onlyCrowd(files []string, busy map[string]bool) bool {
+	return !slices.ContainsFunc(files, func(f string) bool { return !busy[f] })
+}
+
 // sharedFiles lists the files in both a and b, sorted.
 func sharedFiles(a, b []string) []string {
 	in := map[string]bool{}
@@ -135,11 +186,15 @@ func sharedFiles(a, b []string) []string {
 // fileRead marks a repository as read in full once; its row has no pull request's number.
 const fileRead = "file-read"
 
+// fileBusy, with a path, marks a file of a repository as one that everyone changes.
+const fileBusy = "file-busy:"
+
 // FilesResult is what one run of RunFiles did.
 type FilesResult struct {
 	Checked   int             // your pull requests GitHub answered for
 	Reported  []store.Overlap // new reports, the landed marks left out
 	Limits    []string        // what was not read, in words
+	Busy      []string        // the files left out because everyone changes them, by repository
 	Requests  int
 	Cost      int
 	Remaining int
@@ -280,9 +335,9 @@ func (w *Watcher) RunFiles(ctx context.Context, login string, pulls []Pull) (Fil
 	}
 
 	var errs []error
-	paths, partly := map[string][]string{}, map[string]bool{}
+	paths, partly, crowds := map[string][]string{}, map[string]bool{}, map[string]int{}
 	for _, k := range order {
-		found, err := w.repoChanges(ctx, login, byRepo[k], paths, partly, &res)
+		found, err := w.repoChanges(ctx, login, byRepo[k], paths, partly, crowds, known, now, &res)
 		first := !known["read "+k]
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", byRepo[k][0].Repo, err))
@@ -301,7 +356,7 @@ func (w *Watcher) RunFiles(ctx context.Context, login string, pulls []Pull) (Fil
 		}
 	}
 	w.mu.Lock()
-	w.paths, w.partly, w.pulls = paths, partly, given // pull requests that are gone are forgotten
+	w.paths, w.partly, w.crowds, w.pulls = paths, partly, crowds, given // pull requests that are gone are forgotten
 	w.mu.Unlock()
 	return res, errors.Join(errs...)
 }
@@ -312,7 +367,19 @@ func (w *Watcher) record(p Pull, c Change, quiet bool, now time.Time, known map[
 	o := store.Overlap{Repo: p.Repo, Number: p.Number, Signal: c.FileSignal(), Hard: c.Landed(), Actor: c.Author, URL: c.URL,
 		Summary: c.Summary(), OccurredAt: c.At, ReportedAt: now}
 	pair, k := o.Signal, Key(p.Repo, p.Number)+" "
+	if c.Crowd {
+		// A pair that was recorded before this rule, or before the file got busy, is taken off.
+		if known[k+pair] && !known[k+MarkCrowd+pair] && !known[k+MarkShares+pair] {
+			o.Signal = MarkCrowd + pair
+			known[k+o.Signal] = true
+			return w.Store.AddOverlap(o)
+		}
+		return nil
+	}
 	signals := []string{pair}
+	if known[k+MarkCrowd+pair] {
+		signals = append(signals, MarkShares+pair)
+	}
 	for _, m := range c.marks(quiet && !known[k+pair]) {
 		signals = append(signals, m+pair)
 	}
@@ -334,8 +401,8 @@ func (w *Watcher) record(p Pull, c Change, quiet bool, now time.Time, known map[
 
 // repoChanges asks one repository about your pull requests there. The changes are by the number of
 // your pull request. next receives the files each one changes, for the next run, and partly the ones
-// that were not looked at in full.
-func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next map[string][]string, partly map[string]bool, res *FilesResult) (map[int][]Change, error) {
+// that were not looked at in full. crowds receives how many files of each one everyone changes.
+func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next map[string][]string, partly map[string]bool, crowds map[string]int, known map[string]bool, now time.Time, res *FilesResult) (map[int][]Change, error) {
 	owner, name, _ := strings.Cut(ps[0].Repo, "/")
 	w.mu.Lock()
 	remembered := map[int][]string{}
@@ -379,6 +446,14 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 		res.Limits = append(res.Limits, fmt.Sprintf("%s: %d of %d open pull requests", ps[0].Repo, otherPRs, others.TotalCount))
 	}
 
+	busy := w.busyFiles(ps[0].Repo, crowded(others.Nodes, login), known, now)
+	left := map[string]bool{} // the busy files of yours, for the log
+	defer func() {
+		if len(left) > 0 {
+			names := slices.Sorted(maps.Keys(left))
+			res.Busy = append(res.Busy, ps[0].Repo+": "+named(names))
+		}
+	}()
 	out := map[int][]Change{}
 	mine, onBase := map[int][]string{}, map[int]map[string]bool{}
 	var again []int
@@ -398,6 +473,12 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 		files, base := pr.Files.watched(), pr.Files.onBase()
 		mine[p.Number], next[Key(p.Repo, p.Number)] = files, files
 		onBase[p.Number] = base
+		for _, f := range telling(files) {
+			if busy[f] {
+				left[f] = true
+				crowds[Key(p.Repo, p.Number)]++
+			}
+		}
 		if len(files) > watchedPath {
 			res.Limits = append(res.Limits, fmt.Sprintf("%s#%d: the history of %d of its %d files", p.Repo, p.Number, watchedPath, len(files)))
 		}
@@ -406,14 +487,14 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 				continue
 			}
 			if s := sharedFiles(files, o.Files.paths()); len(s) > 0 {
-				out[p.Number] = append(out[p.Number], Change{PR: o.Number, Title: o.Title, URL: o.URL, Author: o.Author.name(), At: o.CreatedAt, Files: s})
+				out[p.Number] = append(out[p.Number], Change{PR: o.Number, Title: o.Title, URL: o.URL, Author: o.Author.name(), At: o.CreatedAt, Files: s, Crowd: onlyCrowd(s, busy)})
 			}
 		}
 		if len(files) > 0 && !slices.Equal(files, remembered[p.Number]) {
 			again = append(again, i)
 			continue
 		}
-		out[p.Number] = append(out[p.Number], landed(pr, p, login, files, base, got.missing)...)
+		out[p.Number] = append(out[p.Number], landed(pr, p, login, files, base, got.missing, busy)...)
 	}
 	if len(again) == 0 {
 		return out, partial
@@ -436,7 +517,7 @@ func (w *Watcher) repoChanges(ctx context.Context, login string, ps []Pull, next
 			delete(next, k)
 			partly[k] = true
 		}
-		out[ps[i].Number] = append(out[ps[i].Number], landed(pullAt(got.fields, i), ps[i], login, mine[ps[i].Number], onBase[ps[i].Number], got.missing)...)
+		out[ps[i].Number] = append(out[ps[i].Number], landed(pullAt(got.fields, i), ps[i], login, mine[ps[i].Number], onBase[ps[i].Number], got.missing, busy)...)
 	}
 	return out, errors.Join(partial, err)
 }
@@ -505,7 +586,7 @@ func pullAt(repo map[string]json.RawMessage, i int) (n ownNode) {
 // landed reads the commits on p's base branch that changed files: one change per pull request they
 // came with, or per commit without one. A file that was on the base branch and is missing now went
 // with the newest of them.
-func landed(pr ownNode, p Pull, login string, files []string, onBase, missing map[string]bool) []Change {
+func landed(pr ownNode, p Pull, login string, files []string, onBase, missing, busy map[string]bool) []Change {
 	at := map[string]int{}
 	var out []Change
 	for j, f := range files[:min(len(files), watchedPath)] {
@@ -552,6 +633,7 @@ func landed(pr ownNode, p Pull, login string, files []string, onBase, missing ma
 	for x := range out {
 		slices.Sort(out[x].Files)
 		slices.Sort(out[x].Gone)
+		out[x].Crowd = len(out[x].Gone) == 0 && onlyCrowd(out[x].Files, busy)
 	}
 	return out
 }

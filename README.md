@@ -316,8 +316,8 @@ your open pull requests change, in repositories you don't own. Each is one `pr_f
 reported once: another open pull request into the same branch, or a commit that landed on that
 branch since you opened yours. When the other pull request lands, the entry stays the same one. It
 has `"priority": "high"` when the change deleted or renamed one of your files, or when it has landed
-and GitHub reports a conflict on your pull request. An edit to a changelog or a lock file doesn't
-count, bots never do, and what overlapped already when you first ran a version with this check is
+and GitHub reports a conflict on your pull request. An edit to a changelog, a lock file, or a file
+that five or more of the repository's other open pull requests have changed doesn't count, bots never do, and what overlapped already when you first ran a version with this check is
 shown on the page only, after anything new. The page and the inbox show at most three for each pull
 request, besides any that deleted or renamed a file; the last says how many more there are. One request covers a repository. Files past the first 100 of a pull
 request, the history of files past the first 20, and pull requests past the 50 updated last are not

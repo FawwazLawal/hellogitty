@@ -82,11 +82,11 @@ func TestPartlyReports(t *testing.T) {
 		others = append(others, otherPR(100+i, "ann", "main", "docs/x.md"))
 	}
 	w := filesWatcher(t, &fakeRepo{mine: []string{"src/a.go"}, others: others})
-	if w.PartlyReports() != nil || w.FilePulls() != nil {
+	if w.Notes() != nil || w.FilePulls() != nil {
 		t.Error("something is said before the first run")
 	}
 	runFiles(t, w)
-	got := w.PartlyReports()
+	got := w.Notes()
 	if len(got) != 1 || got[0].Repo != "acme/rocket" || got[0].Number != 10 || got[0].Signal != FilePartly || !strings.HasPrefix(got[0].Summary, "Partly checked") {
 		t.Errorf("%+v", got)
 	}

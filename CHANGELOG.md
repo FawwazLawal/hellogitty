@@ -12,6 +12,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Fixed
 
+- An overlap on a file that five or more of a repository's other open pull requests change, such as a list of feature flags, is no longer reported unless the file is deleted or renamed. The pull request's row says how many of its files were left out. (fixes #397)
 - A new change to the files of your pull request reaches the inbox however many there were already: what is new comes before what was there when the check was switched on, and is counted without it. (fixes #387)
 - The dashboard answers only under its local address: `localhost`, `127.0.0.1` or `[::1]`, with the port it listens on.
 - A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
