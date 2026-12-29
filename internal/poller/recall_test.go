@@ -2,7 +2,10 @@ package poller
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -64,4 +67,51 @@ func TestOurPullRequestsOutliveARestart(t *testing.T) {
 		t.Errorf("after a finished cycle: %+v; want what it found", s.OurPRs)
 	}
 	st.Close()
+}
+
+// A cycle whose search for your pull requests fails leaves the list that was kept before, so the
+// next start still has it.
+func TestAFailedSearchKeepsTheEarlierList(t *testing.T) {
+	now := time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
+	fake := fakeGitHub(t, now)
+	defer fake.Close()
+	var failing atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failing.Load() && r.URL.Path == "/search/issues" {
+			w.WriteHeader(http.StatusNotFound) // the client asks again, slowly, after a 5xx
+			return
+		}
+		fake.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "m.db")
+	targets := []Target{{Owner: "o", Name: "r", Upstream: "https://github.com/o/r"}}
+	start := func() (*Poller, *store.Store) {
+		t.Helper()
+		st, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gh := github.New("t")
+		gh.BaseURL = srv.URL
+		p := &Poller{GH: gh, Store: st, Now: func() time.Time { return now }, Targets: func() ([]Target, error) { return targets, nil }}
+		p.Expect(targets)
+		return p, st
+	}
+	for _, fails := range []bool{false, true} {
+		failing.Store(fails)
+		p, st := start()
+		if err := p.PollAll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if s := p.Status(); (s.PRError != "") != fails || !s.PRsKnown || len(s.OurPRs) != 1 {
+			t.Errorf("failing %v: error %q, known %v, %+v; want #77", fails, s.PRError, s.PRsKnown, s.OurPRs)
+		}
+		st.Close()
+	}
+	p, st := start()
+	defer st.Close()
+	if s := p.Status(); !s.PRsKnown || len(s.OurPRs) != 1 || s.OurPRs[0].Number != 77 {
+		t.Errorf("a restart after the failed search: known %v, %+v; want #77 still", s.PRsKnown, s.OurPRs)
+	}
 }
