@@ -208,6 +208,7 @@ After every poll HelloGitty writes `snapshot.json` (also served at `/snapshot.js
       "owner": "junegunn",
       "name": "fzf",
       "health": "ACTIVE",
+      "last_checked": "2026-10-19T08:02:30Z",
       "last_commit": "2026-10-17T09:23:00Z",
       "open_issues_total": 271,
       "open_issues_gfi": 0,
@@ -224,7 +225,8 @@ After every poll HelloGitty writes `snapshot.json` (also served at `/snapshot.js
 }
 ```
 
-`health` is `ACTIVE`, `SLOW`, `DORMANT` or `UNKNOWN` (never polled successfully). Watch `status` is
+`health` is `ACTIVE`, `SLOW`, `DORMANT` or `UNKNOWN` (never polled successfully). `last_checked` is
+when the repository was last polled successfully, `null` when it never was. Watch `status` is
 `STILL_OPEN`, `CLAIMED`, `CLOSED_FIXED` or `CLOSED_WONT`. `denied_prs_sample` holds up to ten
 recent pull requests from outside contributors that were closed without merging; bots are left
 out. The file is replaced atomically, so a reader never sees half of it.

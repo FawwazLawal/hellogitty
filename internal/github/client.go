@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -55,7 +57,7 @@ func New(token string) *Client {
 		BaseURL: defaultBaseURL,
 		// No http.Client.Timeout: each attempt is bounded by a context deadline instead, so a
 		// caller can widen the bound for one repository without widening it for all.
-		HTTP:           &http.Client{},
+		HTTP:           &http.Client{CheckRedirect: sameServer},
 		RequestTimeout: 30 * time.Second,
 		token:          token,
 		sleep:          sleepCtx,
@@ -400,6 +402,10 @@ func (c *Client) do(ctx context.Context, method, rawURL string, payload []byte, 
 // send is do with extra request headers, returning the response headers, and reporting a 304 Not
 // Modified as notModified (out is left alone) rather than as an error.
 func (c *Client) send(ctx context.Context, method, rawURL string, payload []byte, extra map[string]string, out any) (string, http.Header, bool, error) {
+	// The address of a next page comes from the answer before it.
+	if !sameHost(rawURL, c.BaseURL) {
+		return "", nil, false, errOtherServer
+	}
 	for attempt := 1; ; attempt++ {
 		if err := c.waitIfExhausted(ctx); err != nil {
 			return "", nil, false, err
@@ -435,13 +441,20 @@ func (c *Client) send(ctx context.Context, method, rawURL string, payload []byte
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			cancel()
-			if attempt < maxAttempts && ctx.Err() == nil {
-				if err := c.sleep(ctx, backoff(attempt)); err != nil {
-					return "", nil, false, err
-				}
-				continue
+			if errors.Is(err, errOtherServer) {
+				return "", nil, false, errOtherServer // without the address the transport adds
 			}
-			return "", nil, false, err
+			if ctx.Err() != nil {
+				return "", nil, false, err
+			}
+			wait, again := retryAfter(err, attempt)
+			if !again {
+				return "", nil, false, err
+			}
+			if err := c.sleep(ctx, wait); err != nil {
+				return "", nil, false, err
+			}
+			continue
 		}
 		c.recordRate(resp.Header)
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
@@ -597,6 +610,63 @@ func nextLink(h string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// offlineWait is the one wait before asking again when the network has no way to the server.
+const offlineWait = time.Second
+
+// retryAfter says whether a request that got no answer is worth another attempt, and after how
+// long. A refused connection is not: nothing listens there, and more seconds don't change that.
+// When there is no way to the server at all, it is asked once more, because that is also how the
+// first moments after a computer wakes look. Anything else, such as a timeout or a connection that
+// was cut, is tried maxAttempts times with a growing wait.
+func retryAfter(err error, attempt int) (wait time.Duration, again bool) {
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return 0, false
+	case offline(err):
+		return offlineWait, attempt == 1
+	}
+	return backoff(attempt), attempt < maxAttempts
+}
+
+// offline reports whether err means that the network has no way to the server: its name is not
+// found, or there is no route or no address to go out from.
+func offline(err error) bool {
+	var dns *net.DNSError
+	if errors.As(err, &dns) && dns.IsNotFound {
+		return true
+	}
+	for _, e := range []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EADDRNOTAVAIL} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// errOtherServer refuses an address, given by an answer, that is not on the server that was asked.
+var errOtherServer = errors.New("github: the answer points to another server, which was not asked")
+
+// sameServer refuses a redirect that leaves the server that was asked.
+func sameServer(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("github: stopped after 10 redirects")
+	}
+	if !sameHost(req.URL.String(), via[0].URL.String()) {
+		return errOtherServer
+	}
+	return nil
+}
+
+// sameHost reports whether two addresses have the same scheme, host and port.
+func sameHost(a, b string) bool {
+	x, err := url.Parse(a)
+	if err != nil {
+		return false
+	}
+	y, err := url.Parse(b)
+	return err == nil && x.Host != "" && x.Scheme == y.Scheme && strings.EqualFold(x.Host, y.Host)
 }
 
 func backoff(attempt int) time.Duration {
