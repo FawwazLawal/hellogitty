@@ -17,6 +17,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Fixed
 
+- The dashboard shows live figures only: Restore on Your work works again, tracked repositories and your work say when they last moved by the server's own time, and the top names the running build. (part of #411)
 - The list of failed checks names each repository with its owner and links to its page, shows its own reason when two have the same name, and says in plain words when GitHub refused a request or had a server error. (#410)
 - The page about failed checks says what went wrong in plain words, with GitHub's own text beside it, and gives the reason for a failed search or refresh too. The older version of that page broke off at the first failure. (part of #298)
 - PR Pipeline no longer lists merged and closed pull requests as open; it has a filter for each state and for what the open ones wait on (#288).
