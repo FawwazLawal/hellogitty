@@ -408,3 +408,125 @@ func TestAFileMissingFromOneBranchOnly(t *testing.T) {
 		t.Errorf("marks: gone from its branch %v, still there %v; want only the first gone", a, b)
 	}
 }
+
+// shownPairs are the pairs listed for pull request 10, by name.
+func shownPairs(t *testing.T, w *Watcher) (out []string) {
+	t.Helper()
+	rows, err := w.Store.Overlaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range Pairs(rows, map[string]bool{"acme/rocket#10": true}) {
+		out = append(out, p.Signal)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// notesOf are the notes on your pull request, as text.
+func notesOf(w *Watcher) (out []string) {
+	for _, n := range w.Notes() {
+		out = append(out, n.Signal+": "+n.Summary)
+	}
+	return out
+}
+
+const flags = "include/features.macro" // the file everyone changes
+
+func crowdOf(n int, more ...string) (out []string) {
+	for i := range n {
+		out = append(out, otherPR(11+i, "ann", "main", flags))
+	}
+	return append(out, more...)
+}
+
+// A file that five other open pull requests change says nothing by itself, in an open pull request
+// or in a commit. One that shares another file too is reported, with both.
+func TestAFileThatEveryoneChanges(t *testing.T) {
+	yours := otherPR(40, "me", "main", flags)
+	f := &fakeRepo{mine: []string{"src/a.go", flags}, others: crowdOf(4, yours),
+		commits: map[string][]string{flags: {commitOn("cccc", "bob", 0)}}}
+	w := filesWatcher(t, f)
+	if res, got := runFiles(t, w); len(got) != 5 || res.Busy != nil || notesOf(w) != nil {
+		t.Errorf("four others: reported %v, left out %v, notes %q; want all five and nothing left out", got, res.Busy, notesOf(w))
+	}
+
+	f.others = crowdOf(4, otherPR(15, "ann", "main", flags, "src/a.go"))
+	w = filesWatcher(t, f)
+	res, got := runFiles(t, w)
+	if !slices.Equal(got, []string{"file-pr-15"}) || !strings.Contains(res.Reported[0].Summary, "(include/features.macro, src/a.go)") {
+		t.Errorf("five others: %v; want only the one that shares src/a.go", res.Reported)
+	}
+	if !slices.Equal(res.Busy, []string{"acme/rocket: " + flags}) {
+		t.Errorf("for the log: %q", res.Busy)
+	}
+	if n := notesOf(w); !slices.Equal(n, []string{"file-crowd: 1 file that many pull requests here change left out"}) {
+		t.Errorf("on the page: %q", n)
+	}
+
+	// Fewer of them change it now. The ones that are left were there before: nothing is new.
+	f.others = crowdOf(2)
+	for _, run := range []*Watcher{w, {GH: w.GH, Store: w.Store, Now: w.Now}} { // the second is a restart
+		if res, got := runFiles(t, run); got != nil || len(res.Busy) != 1 {
+			t.Errorf("two are left: reported %v, left out %v; want nothing new", got, res.Busy)
+		}
+	}
+
+	f.gone = []string{flags}
+	if res, got := runFiles(t, w); !slices.Equal(got, []string{"file-commit-cccc"}) || !slices.Contains(marksOf(t, w, 10, "file-commit-cccc"), MarkGone) {
+		t.Errorf("deleted: %v; want the commit that did it", res.Reported)
+	}
+}
+
+// Pairs recorded before the file was everyone's are taken off the list, once, and one of them comes
+// back when it shares another file.
+func TestOldPairsOnAFileThatEveryoneChanges(t *testing.T) {
+	f := &fakeRepo{mine: []string{"src/a.go", flags}, others: crowdOf(4)}
+	w := filesWatcher(t, f)
+	runFiles(t, w)
+	if got := shownPairs(t, w); len(got) != 4 {
+		t.Fatalf("four others: %v", got)
+	}
+	f.others = crowdOf(5)
+	for range 2 {
+		runFiles(t, w)
+		if got := shownPairs(t, w); got != nil {
+			t.Errorf("five others: %v; want none", got)
+		}
+	}
+	f.others = append(crowdOf(1), otherPR(12, "ann", "main", flags, "src/a.go"))
+	if _, got := runFiles(t, w); got != nil {
+		t.Errorf("reported %v; the pair is known", got)
+	}
+	if got := shownPairs(t, w); !slices.Equal(got, []string{"file-pr-12"}) {
+		t.Errorf("12 shares another file now: %v; want it back", got)
+	}
+}
+
+// One that was taken off lands and deletes the file that everyone changes: it is back on the list
+// and says so. The others stay off.
+func TestAPairTakenOffThatDeletesTheFile(t *testing.T) {
+	f := &fakeRepo{mine: []string{"src/a.go", flags}, others: crowdOf(4)}
+	w := filesWatcher(t, f)
+	runFiles(t, w)
+	f.others = crowdOf(5)
+	runFiles(t, w)
+	if got := shownPairs(t, w); got != nil {
+		t.Fatalf("five others: %v; want none", got)
+	}
+	f.others, f.gone = crowdOf(5)[1:], []string{flags}
+	f.commits = map[string][]string{flags: {commitOn("dddd", "ann", 11)}}
+	runFiles(t, w)
+	if got := shownPairs(t, w); !slices.Equal(got, []string{"file-pr-11"}) {
+		t.Errorf("11 deleted it: %v; want 11 alone", got)
+	}
+	rows, err := w.Store.Overlaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range Pairs(rows, map[string]bool{"acme/rocket#10": true}) {
+		if !p.Gone || !p.Landed || !strings.Contains(p.Summary, "deleted or renamed: "+flags) {
+			t.Errorf("%+v; want it to say that the file is gone", p)
+		}
+	}
+}

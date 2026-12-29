@@ -52,6 +52,18 @@ func TestFileOverlapEntries(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, e)
 		}
 	}
+	// Three that were there before leave room for three new ones, however many there are.
+	var many []overlap.Pair
+	for _, n := range []string{"1", "2", "3"} {
+		many = append(many, pair("file-pr-"+n, func(p *overlap.Pair) { p.Quiet = true }))
+	}
+	for _, n := range []string{"4", "5", "6", "7"} {
+		many = append(many, pair("file-pr-"+n, nil))
+	}
+	got := WithFileOverlaps(nil, many, nil)
+	if len(got) != 3 || got[0].ID != "hg-acme-rocket-js-10-file-pr-4" || got[2].Summary != "file-pr-6 (and 1 more like this)" {
+		t.Errorf("after three old ones: %+v; want 4, 5 and 6, with one more", got)
+	}
 	// It joins the others in order of time.
 	older := Entry{ID: "a", OccurredAt: at.Add(-time.Hour)}
 	newer := Entry{ID: "b", OccurredAt: at.Add(time.Hour)}
