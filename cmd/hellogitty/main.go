@@ -563,7 +563,35 @@ func overlapChecker(ov *overlap.Watcher, st *store.Store, pl *poller.Poller, pip
 		}
 		log.Printf("overlap: %d of %d issues checked, %d new reports, %d GraphQL points (%d left)",
 			res.Checked, len(targets), len(res.Reported), res.Cost, res.Remaining)
+
+		pulls := overlapPulls(b)
+		files, err := ov.RunFiles(ctx, b.Login, pulls)
+		if err != nil {
+			log.Printf("file overlap: %v", err)
+		}
+		for _, o := range files.Reported {
+			log.Printf("file overlap: reported %s#%d %s: %s", o.Repo, o.Number, o.Signal, o.Summary)
+		}
+		if len(files.Limits) > 0 {
+			log.Printf("file overlap: partly checked: %s", strings.Join(files.Limits, "; "))
+		}
+		log.Printf("file overlap: %d of %d pull requests checked, %d new reports, %d requests, %d GraphQL points (%d left)",
+			files.Checked, len(pulls), len(files.Reported), files.Requests, files.Cost, files.Remaining)
 	}
+}
+
+// overlapPulls lists your open pull requests in repositories you don't own. In your own, two open
+// pull requests on one file say nothing.
+func overlapPulls(b *work.Board) []overlap.Pull {
+	var out []overlap.Pull
+	for _, it := range b.Sent {
+		owner, _, _ := strings.Cut(it.Repo, "/")
+		if !it.PR || it.Role != work.RoleAuthor || it.State != "OPEN" || strings.EqualFold(owner, b.Login) {
+			continue
+		}
+		out = append(out, overlap.Pull{Repo: it.Repo, Number: it.Number, CreatedAt: it.CreatedAt})
+	}
+	return out
 }
 
 // overlapTargets merges the pipeline's watch list, the open issues on the watch list, and the
@@ -673,7 +701,8 @@ func (w *writeRecorder) snapshot() []dashboard.WriteStatus {
 	return out
 }
 
-// OverlapReports returns the overlap reports for issues still being watched, for the row peeks.
+// OverlapReports returns the overlap reports on issues still being watched and on your open pull
+// requests, for the row peeks.
 func (s source) OverlapReports() []store.Overlap {
 	watching, ready := s.ov.Watching()
 	if !ready {
@@ -683,13 +712,22 @@ func (s source) OverlapReports() []store.Overlap {
 	if err != nil {
 		return nil
 	}
+	return overlapReports(rows, watching, s.ov.FilePulls(), s.ov.PartlyReports())
+}
+
+// overlapReports is what the page shows: the reports on the watched issues, then the changes to
+// the files of your open pull requests, then which of those were only partly checked.
+func overlapReports(rows []store.Overlap, watching, pulls map[string]bool, partly []store.Overlap) []store.Overlap {
 	var out []store.Overlap
 	for _, o := range rows {
-		if watching[overlap.Key(o.Repo, o.Number)] {
+		if watching[overlap.Key(o.Repo, o.Number)] && !overlap.IsFileSignal(o.Signal) {
 			out = append(out, o)
 		}
 	}
-	return out
+	for _, p := range overlap.Pairs(rows, pulls) {
+		out = append(out, p.Overlap)
+	}
+	return append(out, partly...)
 }
 
 func (s source) Notifications() notify.View { return s.feed.Snapshot() }

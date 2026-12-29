@@ -1,0 +1,120 @@
+package overlap
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/FawwazLawal/hellogitty/internal/store"
+)
+
+// maxPairs is how many pairs are shown for one of your pull requests; the last says how many more
+// there are.
+const maxPairs = 3
+
+// FilePartly is the signal of the row that says a pull request was not checked in full.
+const FilePartly = "file-partly"
+
+// IsFileSignal reports whether a row of the overlap table is this check's own: a pair, a mark, or a
+// repository read. The rest are reports on issues.
+func IsFileSignal(signal string) bool {
+	for _, mark := range []string{MarkLanded, MarkGone, MarkQuiet} {
+		signal = strings.TrimPrefix(signal, mark)
+	}
+	return strings.HasPrefix(signal, "file-")
+}
+
+// Pair is one of your open pull requests and someone else's change to a file it changes. Its
+// Overlap is named by the pair, with the newest thing said about it as its summary.
+type Pair struct {
+	store.Overlap
+	Landed bool // the change is on the base branch
+	Gone   bool // it deleted or renamed a shared file
+	Quiet  bool // it was there when the check was switched on
+}
+
+// Pairs reads the pairs of the pull requests in open, by Key, out of the overlap table's rows, in
+// the order they were recorded, those that removed a shared file first: at most maxPairs for each
+// pull request.
+func Pairs(rows []store.Overlap, open map[string]bool) []Pair {
+	at := map[string]int{}
+	byPull := map[string][]Pair{}
+	var order []string
+	for _, o := range rows {
+		k := Key(o.Repo, o.Number)
+		if !open[k] || !strings.HasPrefix(o.Signal, "file-pr-") && !strings.HasPrefix(o.Signal, "file-commit-") {
+			continue
+		}
+		if byPull[k] == nil {
+			order = append(order, k)
+		}
+		at[k+" "+o.Signal] = len(byPull[k])
+		byPull[k] = append(byPull[k], Pair{Overlap: o, Landed: o.Hard})
+	}
+	for _, o := range rows {
+		for _, mark := range []string{MarkLanded, MarkGone, MarkQuiet} {
+			signal, ok := strings.CutPrefix(o.Signal, mark)
+			k := Key(o.Repo, o.Number)
+			i, there := at[k+" "+signal]
+			if !ok || !there {
+				continue
+			}
+			p := &byPull[k][i]
+			switch mark {
+			case MarkLanded:
+				p.Landed, p.Hard = true, true
+			case MarkGone:
+				p.Gone = true
+			case MarkQuiet:
+				p.Quiet = true
+				continue // it says nothing new
+			}
+			p.Summary, p.URL = o.Summary, o.URL
+		}
+	}
+	var out []Pair
+	for _, k := range order {
+		ps := byPull[k]
+		slices.SortStableFunc(ps, func(a, b Pair) int {
+			switch {
+			case a.Gone == b.Gone:
+				return 0
+			case a.Gone:
+				return -1
+			}
+			return 1
+		})
+		if more := len(ps) - maxPairs; more > 0 {
+			ps = ps[:maxPairs]
+			ps[maxPairs-1].Summary += " (and " + strconv.Itoa(more) + " more like this)"
+		}
+		out = append(out, ps...)
+	}
+	return out
+}
+
+// FilePulls returns your pull requests of the latest RunFiles, by Key.
+func (w *Watcher) FilePulls() map[string]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.pulls
+}
+
+// PartlyReports has a row for each pull request the latest run could not check in full.
+func (w *Watcher) PartlyReports() []store.Overlap {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var keys []string
+	for k := range w.partly {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	var out []store.Overlap
+	for _, k := range keys {
+		repo, n, _ := strings.Cut(k, "#")
+		number, _ := strconv.Atoi(n)
+		out = append(out, store.Overlap{Repo: repo, Number: number, Signal: FilePartly,
+			Summary: "Partly checked: not every file or pull request was read, so other people's changes to the same files may be missing here"})
+	}
+	return out
+}

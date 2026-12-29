@@ -45,6 +45,9 @@ type Watcher struct {
 	mu       sync.Mutex
 	watching map[string]bool
 	ready    bool
+	paths    map[string][]string // the files each of your pull requests changed at the last RunFiles, by Key
+	partly   map[string]bool     // the pull requests it could not look at in full
+	pulls    map[string]bool     // the pull requests it was given
 }
 
 // Result is what one run did.

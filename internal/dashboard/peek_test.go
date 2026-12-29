@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FawwazLawal/hellogitty/internal/overlap"
 	"github.com/FawwazLawal/hellogitty/internal/store"
 	"github.com/FawwazLawal/hellogitty/internal/work"
 )
@@ -45,6 +46,24 @@ func TestWorkPeekShowsWhatTheRowHasNoRoomFor(t *testing.T) {
 	}
 	if p.Lines[2].Level != "caution" {
 		t.Errorf("failed checks are amber: %+v", p.Lines[2])
+	}
+}
+
+// Someone else's change to your files is shown on the row of your pull request, and that a check was
+// partial under a name of its own, on that row only.
+func TestFileOverlapsInPeeks(t *testing.T) {
+	partly := store.Overlap{Repo: "o/r", Number: 7, Signal: overlap.FilePartly, Summary: "Partly checked: x"}
+	rows := []store.Overlap{{Repo: "o/r", Number: 7, Signal: "file-pr-9", Summary: "Open pull request #9"}, partly}
+	v := workView{Them: []workRow{{K: "o/r#7"}, {K: "o/r#8"}}}
+	addOverlapPeeks(&v, overlapsByIssue(rows))
+	if got := lines(v.Them[0].Peek); got["Someone else"] != "Open pull request #9" || got["File check"] != "Partly checked: x" {
+		t.Errorf("row: %v", got)
+	}
+	if got := lines(v.Them[1].Peek); len(got) != 0 {
+		t.Errorf("another row: %v", got)
+	}
+	if got := lines(repoPeek(row{Owner: "o", Name: "r"}, time.Now(), []store.Overlap{partly})); got["Someone else"] != "" || got["File check"] != "" {
+		t.Errorf("repository: %v", got)
 	}
 }
 
