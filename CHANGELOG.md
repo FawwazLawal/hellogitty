@@ -5,6 +5,10 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ## Unreleased
 
+### Fixed
+
+- `/health` no longer answers 503 because one search of the latest work refresh failed. It says what is `missing`, when the board was last complete, and why, and it answers 503 once no refresh has been complete for 2.5 times the interval. `work_refresh` also counts failed refreshes in `errors`, which always read 0. (fixes #359)
+
 ## v0.2.0 (47) · Black Bombay (baby) · 2026-12-13
 
 Tag `v0.2.47`.

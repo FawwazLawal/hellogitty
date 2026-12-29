@@ -695,6 +695,7 @@ func (s source) OverlapReports() []store.Overlap {
 func (s source) Notifications() notify.View { return s.feed.Snapshot() }
 
 func (s source) Work() (*work.Board, string, bool) { return s.board.Snapshot() }
+func (s source) WorkState() work.RefreshState      { return s.board.RefreshState() }
 
 func (s source) WriteStatus() []dashboard.WriteStatus { return s.writes.snapshot() }
 

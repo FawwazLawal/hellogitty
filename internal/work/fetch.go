@@ -381,10 +381,19 @@ func queries(login string, maintain []string, since time.Time) (map[string]any, 
 	}, label
 }
 
+// incomplete is the error of a board some of whose searches failed. It names them; its text and
+// what it wraps are the errors GitHub gave.
+type incomplete struct {
+	*github.GraphQLError
+	searches []string
+}
+
+func (e *incomplete) Unwrap() error { return e.GraphQLError }
+
 func fetch(ctx context.Context, gh *github.Client, login string, maintain []string, since time.Time) (*Board, error) {
 	vars, label := queries(login, maintain, since)
 	var data boardData
-	var msgs []string
+	var msgs, unread []string
 	for _, s := range boardSearches {
 		var sub boardData
 		var err error
@@ -397,16 +406,17 @@ func fetch(ctx context.Context, gh *github.Client, login string, maintain []stri
 		// absent. The errors are collected and returned so a caller can log them.
 		if err != nil {
 			msgs = append(msgs, fmt.Sprintf("%s: %s", s.Name, err.Error()))
+			unread = append(unread, s.Name)
 		}
 		mergeSubData(&data, &sub, s.Name)
 	}
 	if len(data.PRsOpen.Nodes)+len(data.Issues.Nodes)+len(data.Incoming.Nodes) == 0 && len(msgs) > 0 {
-		return nil, &github.GraphQLError{Messages: msgs}
+		return nil, &incomplete{&github.GraphQLError{Messages: msgs}, unread}
 	}
 	b := assemble(&data, login, maintain, label)
 	b.Cost, b.Remaining = data.RateLimit.Cost, data.RateLimit.Remaining
 	if len(msgs) > 0 {
-		return b, &github.GraphQLError{Messages: msgs}
+		return b, &incomplete{&github.GraphQLError{Messages: msgs}, unread}
 	}
 	return b, nil
 }

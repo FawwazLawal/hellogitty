@@ -27,6 +27,7 @@ type fakeSource struct {
 	board       *work.Board
 	workErr     string
 	workPartial bool
+	workState   work.RefreshState
 	writes      []WriteStatus
 }
 
@@ -34,6 +35,7 @@ func (f fakeSource) Reports() ([]store.RepoReport, error) { return f.reports, ni
 func (f fakeSource) Telemetry() Telemetry                 { return f.tel }
 func (f fakeSource) Pipeline() (*pipeline.State, error)   { return f.pipe, nil }
 func (f fakeSource) Work() (*work.Board, string, bool)    { return f.board, f.workErr, f.workPartial }
+func (f fakeSource) WorkState() work.RefreshState         { return f.workState }
 func (f fakeSource) Security() security.Feed              { return security.Feed{} }
 func (f fakeSource) WriteStatus() []WriteStatus           { return f.writes }
 

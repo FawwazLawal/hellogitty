@@ -5,6 +5,8 @@ package work
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -213,6 +215,29 @@ type Tracker struct {
 	// outside and call for opposite responses, so they are not collapsed into one flag.
 	partial bool
 	running bool
+
+	lastComplete time.Time // see RefreshState
+	failures     int
+	unread       []string
+}
+
+// RefreshState is how the refreshes themselves are going, whatever board is on screen.
+type RefreshState struct {
+	LastComplete time.Time // the last refresh with no error; zero before the first
+	Failures     int       // refreshes in a row that ended in an error, partial ones included
+	LastError    string    // the latest failure's text; "" after a complete refresh
+	LastErrorAt  time.Time // when that was; it stays after a complete refresh
+	// Missing names the board searches the latest refresh couldn't read, such as "prsOpen". It is
+	// nil after a complete refresh, and when only the lookup of missed pull requests failed.
+	Missing []string
+}
+
+// RefreshState says when the board was last read in full, and what has gone wrong since.
+func (t *Tracker) RefreshState() RefreshState {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return RefreshState{LastComplete: t.lastComplete, Failures: t.failures, LastError: t.err, LastErrorAt: t.errAt,
+		Missing: slices.Clone(t.unread)}
 }
 
 // Snapshot returns the last good board (nil before the first success), the last error if the most
@@ -275,16 +300,28 @@ func (t *Tracker) Refresh(ctx context.Context) error {
 	if err != nil {
 		// Replaced despite the error means the board on screen is the partial one.
 		t.err, t.errAt, t.partial = err.Error(), now, replaced
+		t.failures++
+		t.unread = nil
+		var inc *incomplete
+		if errors.As(err, &inc) {
+			t.unread = inc.searches
+		}
 		return err
 	}
 	t.err, t.partial = "", false
+	t.lastComplete, t.failures, t.unread = now, 0, nil
 	return nil
 }
 
-// fail records a refresh that produced nothing, so whatever is on screen is simply old.
+// fail records a refresh that ended before its first search, so whatever is on screen is simply old.
 func (t *Tracker) fail(err error, at time.Time) {
 	t.mu.Lock()
 	t.err, t.errAt = err.Error(), at
+	t.failures++
+	t.unread = nil
+	for _, s := range boardSearches {
+		t.unread = append(t.unread, s.Name)
+	}
 	t.mu.Unlock()
 }
 
