@@ -110,3 +110,24 @@ func TestAQuietPairThatLandsIsNews(t *testing.T) {
 		}
 	}
 }
+
+// A pair taken off the list because everyone changes its file is shown all the same once a shared
+// file is deleted or renamed, whichever was recorded first. That it landed is not enough.
+func TestAPairThatRemovedAFileIsAlwaysShown(t *testing.T) {
+	pair, crowd := rowOf(10, "file-pr-11", "open"), rowOf(10, MarkCrowd+"file-pr-11", "")
+	landed, gone := rowOf(10, MarkLanded+"file-pr-11", "merged"), rowOf(10, MarkGone+"file-pr-11", "removed it")
+	for name, c := range map[string]struct {
+		rows  []store.Overlap
+		shown bool
+	}{
+		"off":                {[]store.Overlap{pair, crowd}, false},
+		"off, then landed":   {[]store.Overlap{pair, crowd, landed}, false},
+		"off, then removed":  {[]store.Overlap{pair, crowd, landed, gone}, true},
+		"removed, then busy": {[]store.Overlap{pair, landed, gone, crowd}, true},
+	} {
+		got := Pairs(c.rows, map[string]bool{"acme/rocket#10": true})
+		if (len(got) == 1) != c.shown || c.shown && (!got[0].Gone || got[0].Summary != "removed it") {
+			t.Errorf("%s: %+v; want it shown: %v", name, got, c.shown)
+		}
+	}
+}

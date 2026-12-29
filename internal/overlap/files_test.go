@@ -502,3 +502,31 @@ func TestOldPairsOnAFileThatEveryoneChanges(t *testing.T) {
 		t.Errorf("12 shares another file now: %v; want it back", got)
 	}
 }
+
+// One that was taken off lands and deletes the file that everyone changes: it is back on the list
+// and says so. The others stay off.
+func TestAPairTakenOffThatDeletesTheFile(t *testing.T) {
+	f := &fakeRepo{mine: []string{"src/a.go", flags}, others: crowdOf(4)}
+	w := filesWatcher(t, f)
+	runFiles(t, w)
+	f.others = crowdOf(5)
+	runFiles(t, w)
+	if got := shownPairs(t, w); got != nil {
+		t.Fatalf("five others: %v; want none", got)
+	}
+	f.others, f.gone = crowdOf(5)[1:], []string{flags}
+	f.commits = map[string][]string{flags: {commitOn("dddd", "ann", 11)}}
+	runFiles(t, w)
+	if got := shownPairs(t, w); !slices.Equal(got, []string{"file-pr-11"}) {
+		t.Errorf("11 deleted it: %v; want 11 alone", got)
+	}
+	rows, err := w.Store.Overlaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range Pairs(rows, map[string]bool{"acme/rocket#10": true}) {
+		if !p.Gone || !p.Landed || !strings.Contains(p.Summary, "deleted or renamed: "+flags) {
+			t.Errorf("%+v; want it to say that the file is gone", p)
+		}
+	}
+}
