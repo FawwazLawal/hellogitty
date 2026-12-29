@@ -38,6 +38,18 @@ go build -o hellogitty ./cmd/hellogitty
    ```
 4. Open a pull request targeting **`dev`**. Keep PRs focused — one issue or feature per PR.
 
+### Changing the web app
+
+The screens live in `frontend/`. You need pnpm and Node at the versions in `frontend/package.json` and `.nvmrc`; npm and yarn won't work.
+
+The Go binary embeds the built files in `web/app`. Don't commit them with your change: they are generated, so two pull requests that both carry them always conflict. To see your change in the app, run `scripts/bundle.sh build` and then `go build`. Before you commit, put the old files back:
+
+```bash
+git checkout -- web/app && git clean -fd web/app
+```
+
+Once a group of screen changes has merged, one pull request rebuilds `web/app` with `scripts/bundle.sh build` and changes nothing else.
+
 The `main` branch is for releases only. All work targets `dev`.
 
 ## Code style
