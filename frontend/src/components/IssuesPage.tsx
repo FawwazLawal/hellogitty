@@ -94,10 +94,10 @@ function useIssues(page: number, query: string) {
  * still land where they point after the conversion.
  */
 function readUrl() {
-  if (typeof location === 'undefined') return { page: 1, query: '' }
+  if (typeof location === 'undefined') return { page: 1, query: '', repo: '' }
   const p = new URLSearchParams(location.search)
   const page = Math.max(1, parseInt(p.get('page') ?? '1', 10) || 1)
-  return { page, query: p.get('q') ?? '' }
+  return { page, query: p.get('q') ?? '', repo: p.get('repo') ?? '' }
 }
 
 export function IssuesPage() {
@@ -108,6 +108,7 @@ export function IssuesPage() {
   const [page, setPage] = useState(initial.page)
   const [query, setQuery] = useState(initial.query)
   const [draft, setDraft] = useState(initial.query)
+  const [repo, setRepo] = useState(initial.repo)
   const q = useIssues(page, query)
   const d = q.data
   const session = useSession()
@@ -117,7 +118,6 @@ export function IssuesPage() {
   // The filter offers the repositories on this page of results, and narrows
   // this page. One that isn't on the page now, after paging or a new search,
   // filters nothing, so a choice made earlier never empties the list.
-  const [repo, setRepo] = useState('')
   const repos = useMemo(() => [...new Set((d?.issues ?? []).map((i) => i.repo))].sort(), [d])
   const only = repos.includes(repo) ? repo : ''
   const shown = (d?.issues ?? []).filter((i) => !only || i.repo === only)
@@ -133,9 +133,10 @@ export function IssuesPage() {
     const p = new URLSearchParams()
     if (page > 1) p.set('page', String(page))
     if (query) p.set('q', query)
+    if (repo) p.set('repo', repo)
     const next = p.toString() ? `/issues?${p}` : '/issues'
-    if (location.pathname + location.search !== next) history.pushState({ page, query }, '', next)
-  }, [page, query])
+    if (location.pathname + location.search !== next) history.pushState({ page, query, repo }, '', next)
+  }, [page, query, repo])
 
   // And follow the back button when it moves.
   useEffect(() => {
@@ -144,6 +145,7 @@ export function IssuesPage() {
       setPage(u.page)
       setQuery(u.query)
       setDraft(u.query)
+      setRepo(u.repo)
     }
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)

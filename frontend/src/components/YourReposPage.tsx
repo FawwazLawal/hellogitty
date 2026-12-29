@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import {
   Boxes,
   AlertTriangle,
@@ -240,10 +241,11 @@ export function YourReposPage() {
   const searchBox = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchBox)
   const q = useYourRepos()
-  const [kind, setKind] = useState<Kind>('all')
-  const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<SortKey>('status')
-  const [sortAsc, setSortAsc] = useState(true)
+  const [kind, setKind] = useAddressState<Kind>('kind', 'all', KINDS.map((k) => k.id))
+  const [search, setSearch] = useAddressState<string>('q', '')
+  const [sortKey, setSortKey] = useAddressState<SortKey>('sort', 'status', SORTS.map((s) => s.id))
+  const [sortDir, setSortDir] = useAddressState<'asc' | 'desc'>('dir', 'asc', ['asc', 'desc'])
+  const sortAsc = sortDir === 'asc'
 
   const d = q.data
 
@@ -417,10 +419,10 @@ export function YourReposPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  if (active) setSortAsc((v) => !v)
+                  if (active) setSortDir(sortAsc ? 'desc' : 'asc')
                   else {
                     setSortKey(s.id)
-                    setSortAsc(true)
+                    setSortDir('asc')
                   }
                 }}
                 className="flex items-center gap-1 border px-2 py-0.5 text-[11px] transition-colors"

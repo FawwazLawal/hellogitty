@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import { Briefcase, AlertTriangle, ExternalLink, Undo2 } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { useSession } from '../data/settings'
@@ -108,8 +109,8 @@ export function WorkPage() {
   const q = useWork()
   const session = useSession()
   const restore = useRestore(session.data?.token)
-  const [group, setGroup] = useState<Group>('you')
-  const [search, setSearch] = useState('')
+  const [group, setGroup] = useAddressState<Group>('group', 'you', GROUPS.map((g) => g.id))
+  const [search, setSearch] = useAddressState<string>('q', '')
 
   const d = q.data
   const rows = useMemo(() => {

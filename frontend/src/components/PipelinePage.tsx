@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import { GitPullRequest, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 
@@ -100,7 +101,8 @@ function usePipeline() {
   })
 }
 
-type Filter = 'all' | 'pending' | 'approved' | 'draft'
+const FILTERS = ['all', 'pending', 'approved', 'draft'] as const
+type Filter = (typeof FILTERS)[number]
 
 /** One lifetime total. Deliberately plainer than a filter chip — it is not clickable. */
 function Total({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
@@ -132,10 +134,12 @@ function ageFrom(iso: string, now: number): string {
 export function PipelinePage() {
   usePageTitle('PR Pipeline · HelloGitty')
   const q = usePipeline()
-  const [filter, setFilter] = useState<Filter>('all')
-  const [repo, setRepo] = useState<string>('')
+  const [filter, setFilter] = useAddressState<Filter>('show', 'all', FILTERS)
+  const [asked, setRepo] = useAddressState<string>('repo', '')
 
   const d = q.data
+  // A repository that is not on the board, from an old link, filters nothing.
+  const repo = d?.repos.includes(asked) ? asked : ''
   // One timestamp for the whole render, so two rows cannot disagree about now.
   const now = useMemo(() => Date.now(), [d])
 

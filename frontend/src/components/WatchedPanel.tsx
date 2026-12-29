@@ -52,7 +52,7 @@ export function WatchedPanel({ rows, watch }: { rows: WatchItemFromApi[]; watch?
           {rows.length} watched
         </span>
       </PanelHeader>
-      <div className="px-4 py-3 outline-none" ref={list} tabIndex={-1}>
+      <div className="px-4 py-3" ref={list} tabIndex={-1} style={{ outlineOffset: '-2px' }}>
         {rows.length === 0 ? (
           <p className="text-[12px] leading-relaxed" style={{ color: 'var(--hg-text-muted)' }}>
             <span style={{ color: 'var(--hg-text)', fontWeight: 600 }}>Nothing watched. </span>

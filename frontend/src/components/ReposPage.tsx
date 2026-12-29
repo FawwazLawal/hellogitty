@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { Calendar, AlertTriangle, ExternalLink } from 'lucide-react'
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { useDashboard, type RepoFromApi } from '../data/dashboard'
 import { SlashHint } from './SlashHint'
@@ -21,8 +22,10 @@ import { useSearchShortcut } from '../lib/shortcuts'
  * state and a way for the two to drift, to do less.
  */
 
-type Health = 'ACTIVE' | 'SLOW' | 'DORMANT' | 'UNKNOWN'
-type Sort = 'name' | 'open' | 'gfi' | 'commit'
+const HEALTHS = ['ACTIVE', 'SLOW', 'DORMANT', 'UNKNOWN'] as const
+type Health = (typeof HEALTHS)[number]
+const SORTS = ['name', 'open', 'gfi', 'commit'] as const
+type Sort = (typeof SORTS)[number]
 
 const HEALTH_LABEL: Record<Health, string> = {
   ACTIVE: 'Active',
@@ -202,9 +205,9 @@ export function ReposPage() {
   const searchBox = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchBox)
   const q = useDashboard()
-  const [search, setSearch] = useState('')
-  const [health, setHealth] = useState<'' | Health>('')
-  const [sort, setSort] = useState<Sort>('name')
+  const [search, setSearch] = useAddressState<string>('q', '')
+  const [health, setHealth] = useAddressState<'' | Health>('health', '', HEALTHS)
+  const [sort, setSort] = useAddressState<Sort>('sort', 'name', SORTS)
   // ADR-UI-002 §8: motion respects `prefers-reduced-motion` as a P0. `null`
   // (the initial SSR-safe value before the media query reads) is treated as
   // "unknown but assume allowed"; the first paint is static either way.

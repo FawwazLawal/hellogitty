@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { MessageSquare, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import { SlashHint } from './SlashHint'
 import { useSearchShortcut } from '../lib/shortcuts'
 
@@ -72,8 +73,10 @@ function useConversations() {
   })
 }
 
-type Filter = 'all' | 'you' | 'them'
-type SortKey = 'status' | 'updated' | 'repo'
+const FILTERS = ['all', 'you', 'them'] as const
+type Filter = (typeof FILTERS)[number]
+const SORT_KEYS = ['status', 'updated', 'repo'] as const
+type SortKey = (typeof SORT_KEYS)[number]
 type SortDir = 'asc' | 'desc'
 
 const FIRST_DIR: Record<SortKey, SortDir> = { status: 'asc', updated: 'desc', repo: 'asc' }
@@ -149,10 +152,11 @@ export function ConversationsPage() {
   useSearchShortcut(searchBox)
   const q = useConversations()
   const d = q.data
-  const [filter, setFilter] = useState<Filter>('all')
-  const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<SortKey>('status')
-  const [sortDir, setSortDir] = useState<SortDir>(FIRST_DIR.status)
+  const [filter, setFilter] = useAddressState<Filter>('show', 'all', FILTERS)
+  const [search, setSearch] = useAddressState<string>('q', '')
+  const [sortKey, setSortKey] = useAddressState<SortKey>('sort', 'status', SORT_KEYS)
+  // Each column has its own usual direction, so the address says one only when it was turned round.
+  const [sortDir, setSortDir] = useAddressState<SortDir>('dir', FIRST_DIR[sortKey], ['asc', 'desc'])
 
   const rows = useMemo(() => {
     if (!d) return []
@@ -163,7 +167,7 @@ export function ConversationsPage() {
     if (k === sortKey) setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
     else {
       setSortKey(k)
-      setSortDir(FIRST_DIR[k])
+      setSortDir(null)
     }
   }
 
