@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
-import { SHORTCUTS_KEY, setShortcutsOn, shortcutsOn, useHelpShortcut, useSearchShortcut } from './shortcuts'
+import { SHORTCUTS_KEY, isTyping, openHelp, setShortcutsOn, shortcutsOn, useHelpShortcut, useSearchShortcut } from './shortcuts'
 import { SlashHint } from '../components/SlashHint'
 
 afterEach(() => { delete document.documentElement.dataset.shortcuts; localStorage.clear() })
@@ -39,6 +39,21 @@ describe('"?" opens Help', () => {
     fireEvent.keyDown(document.body, { key: '?' })
     fireEvent.keyDown(document.body, { key: '/', shiftKey: true })
     expect(open).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes there, and is not a reload when Help is already open', () => {
+    const from = (pathname: string) => { const at = { pathname, href: pathname }; openHelp(at); return at.href }
+    expect(from('/work')).toBe('/help')
+    const help = { pathname: '/help', href: '/help#keys' }
+    openHelp(help)
+    expect(help.href).toBe('/help#keys')
+  })
+
+  it('every kind of field counts as typing, and nothing else does', () => {
+    const made = (html: string) => { const at = document.createElement('div'); at.innerHTML = html; return at.firstElementChild }
+    for (const field of ['<input>', '<textarea></textarea>', '<select></select>', '<p contenteditable="true"></p>']) expect(isTyping(made(field)), field).toBe(true)
+    for (const other of ['<button></button>', '<a href="/">x</a>', '<p></p>']) expect(isTyping(made(other)), other).toBe(false)
+    expect(isTyping(window)).toBe(false)
   })
 
   it('never while typing, with a modifier, for a plain "/", or with shortcuts off', () => {

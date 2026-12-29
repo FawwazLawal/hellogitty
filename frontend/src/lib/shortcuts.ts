@@ -68,8 +68,8 @@ export function useSearchShortcut(box: RefObject<HTMLInputElement | null>): void
 }
 
 /** Not a reload when Help is already open. One function for the app's life, so the listener below attaches once. */
-function openHelp(): void {
-  if (location.pathname !== '/help') location.href = '/help'
+export function openHelp(at: Pick<Location, 'pathname' | 'href'> = location): void {
+  if (at.pathname !== '/help') at.href = '/help'
 }
 
 /**
