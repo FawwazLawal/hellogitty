@@ -3,7 +3,6 @@ import { ClockOrnament, OniMark } from './chrome/Ornament'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { useTheme } from '../theme/ThemeProvider'
 import type { Appearance } from '../theme/ThemeProvider'
-import type { DashboardData } from '../fixtures/dashboard'
 import { useArt } from '../art'
 import { formatClock, formatInTz, useClockPreferences, useLiveClock, useWorldClocks } from '../data/clock'
 
@@ -39,7 +38,8 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: 'amoled', label: 'AMOLED' },
 ]
 
-export function Masthead({ data }: { data: DashboardData }) {
+/** `version` is the running build's own label; until the server has said it, the line holds its height and claims nothing. */
+export function Masthead({ version, baby = false }: { version?: string; baby?: boolean }) {
   const { appearance, setAppearance, packHasAmoled } = useTheme()
   const headerArt = useArt('header')
 
@@ -84,7 +84,7 @@ export function Masthead({ data }: { data: DashboardData }) {
             HelloGitty
           </h1>
           <p className="text-[11px]" style={{ color: 'var(--hg-text-muted)' }}>
-            {data.version} · {data.codename} <em>(baby)</em>
+            {version || '\u00a0'}{version && baby && <> <em>(baby)</em></>}
           </p>
           </div>
         </div>

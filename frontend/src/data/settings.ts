@@ -13,7 +13,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
  */
 
 export const SettingsDoc = z.object({
+  /** The running build's label: its number, and its codename when it has one. */
   version: z.string(),
+  /** The codename has not graduated yet. Older servers do not send it. */
+  baby: z.boolean().optional(),
   config: z.object({
     listen: z.string(),
     database: z.string(),

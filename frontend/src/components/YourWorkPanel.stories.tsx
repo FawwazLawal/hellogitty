@@ -44,7 +44,7 @@ export const BusyInbox: Story = {
               : 'fix: guard against duplicate-id responses in WebSocket handler',
           repo: i % 2 === 0 ? 'XRPLF/xrpl-py' : 'openai/codex',
           number: 1000 + i,
-          updated: new Date(Date.UTC(2026, 9, 28 - i, 7, 14)).toISOString(),
+          updated: `${28 - i} Oct`,
           yourMove: i % 2 === 0,
           note: i === 0 ? 'Branch is behind main' : undefined,
           openedByYou: i < 3,

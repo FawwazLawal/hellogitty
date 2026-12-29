@@ -1,6 +1,8 @@
 import { Inbox, AlertTriangle } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
-import { DASHBOARD, type DashboardData, type WorkItem } from '../fixtures/dashboard'
+import type { DashboardData, WorkItem } from '../fixtures/dashboard'
+import { useLiveClock } from '../data/clock'
+import { relativeAgo } from './DashboardFooter'
 
 /**
  * Your-work panel.
@@ -46,9 +48,13 @@ export function YourWorkPanel({
   work,
   user,
 }: {
-  work: DashboardData['work']
+  work: DashboardData['work'] & { refreshedAt?: string }
+  /** Empty when the server did not say whose board it is. */
   user: string
 }) {
+  const now = useLiveClock()
+  const at = work.refreshedAt ? new Date(work.refreshedAt) : null
+  const refreshed = at && !Number.isNaN(at.getTime()) ? relativeAgo(now, at) : null
   return (
     <Panel>
       <PanelHeader
@@ -63,20 +69,22 @@ export function YourWorkPanel({
       <div className="px-4 py-3">
         <p className="text-[11px] leading-snug" style={{ color: 'var(--hg-text-muted)' }}>
           Pull requests and issues{' '}
-          <span style={{ color: 'var(--hg-text)' }}>@{user}</span> has out, anywhere
-          on GitHub · updated 1 min ago
+          {user ? <><span style={{ color: 'var(--hg-text)' }}>@{user}</span> has</> : 'you have'} out, anywhere
+          on GitHub{refreshed && <> · updated {refreshed}</>}
         </p>
 
         <div className="mt-2 flex items-center gap-2">
-          <span
-            className="inline-flex items-center border px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-            style={{
-              borderColor: 'var(--hg-success)',
-              color: 'var(--hg-success)',
-            }}
-          >
-            {work.newCount} new
-          </span>
+          {work.newCount !== undefined && (
+            <span
+              className="inline-flex items-center border px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+              style={{
+                borderColor: 'var(--hg-success)',
+                color: 'var(--hg-success)',
+              }}
+            >
+              {work.newCount} new
+            </span>
+          )}
           {/*
             "Show all" routes to the full work board, which is React-converted
             and lives at /work. It had been a <button> with no handler — the
@@ -167,33 +175,13 @@ function WorkRow({ item }: { item: WorkItem }) {
       </div>
 
       <time
-        dateTime={item.updated}
+        dateTime={item.updatedAt}
+        title={item.updatedAt}
         className="whitespace-nowrap text-[11px] tabular-nums"
         style={{ color: 'var(--hg-text-muted)' }}
       >
-        {relativeTime(item.updated)}
+        {item.updated || '—'}
       </time>
     </li>
   )
-}
-
-/**
- * Relative time from an ISO string, against the fixture's `generatedAt`. Not
- * `Date.now()` — the brief forbids it so screenshot gates do not drift. The
- * fixture is frozen, so this helper is pure: same inputs, same output.
- */
-function relativeTime(iso: string): string {
-  const then = Date.parse(iso)
-  const now = Date.parse(DASHBOARD.generatedAt)
-  if (Number.isNaN(then) || Number.isNaN(now)) return ''
-  const seconds = Math.max(0, Math.round((now - then) / 1000))
-  const minute = 60
-  const hour = 60 * minute
-  const day = 24 * hour
-  const week = 7 * day
-  if (seconds < minute) return 'just now'
-  if (seconds < hour) return `${Math.round(seconds / minute)}m ago`
-  if (seconds < day) return `${Math.round(seconds / hour)}h ago`
-  if (seconds < week) return `${Math.round(seconds / day)}d ago`
-  return `${Math.round(seconds / week)}w ago`
 }

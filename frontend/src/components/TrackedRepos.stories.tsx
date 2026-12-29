@@ -13,7 +13,7 @@ type Story = StoryObj<typeof TrackedRepos>
 
 /** The five rows the reference render shows. */
 export const Default: Story = {
-  args: { repos: DASHBOARD.repos, totals: DASHBOARD.repoTotals },
+  args: { repos: DASHBOARD.repos, totals: DASHBOARD.repoTotals, asOf: DASHBOARD.generatedAt },
 }
 
 /**
@@ -23,7 +23,7 @@ export const Default: Story = {
  */
 export const EmptyNoRepos: Story = {
   name: 'Empty · no repos',
-  args: { repos: [], totals: { newCount: 0, repoCount: 0 } },
+  args: { repos: [], totals: { newCount: 0, repoCount: 0 }, asOf: DASHBOARD.generatedAt },
 }
 
 /**
@@ -42,6 +42,7 @@ export const ManyRows: Story = {
       ),
     ).flat() satisfies TrackedRepo[],
     totals: { newCount: 149, repoCount: 20 },
+    asOf: DASHBOARD.generatedAt,
   },
 }
 
@@ -64,6 +65,7 @@ export const AllDormant: Story = {
       }),
     ],
     totals: { newCount: 0, repoCount: 1 },
+    asOf: DASHBOARD.generatedAt,
   },
 }
 
@@ -71,7 +73,7 @@ export const ThreeIdentitiesStory: Story = {
   name: 'Three identities',
   render: () => (
     <ThreeIdentities
-      render={() => <TrackedRepos repos={DASHBOARD.repos} totals={DASHBOARD.repoTotals} />}
+      render={() => <TrackedRepos repos={DASHBOARD.repos} totals={DASHBOARD.repoTotals} asOf={DASHBOARD.generatedAt} />}
       minWidth={520}
     />
   ),

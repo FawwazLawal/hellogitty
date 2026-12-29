@@ -91,7 +91,10 @@ export const WorkItem = z.object({
   title: z.string(),
   repo: z.string(),
   number: z.number().int().positive(),
+  /** When it last moved, in the server's own words. */
   updated: z.string(),
+  /** The full moment behind those words. */
+  updatedAt: z.string().optional(),
   yourMove: z.boolean(),
   note: z.string().optional(),
   openedByYou: z.boolean(),
@@ -107,7 +110,7 @@ export const DashboardData = z.object({
   repos: z.array(TrackedRepo),
   repoTotals: z.object({ newCount: z.number().int(), repoCount: z.number().int() }),
   pipeline: Pipeline,
-  work: z.object({ needYou: z.number().int(), newCount: z.number().int(), total: z.number().int(), items: z.array(WorkItem) }),
+  work: z.object({ needYou: z.number().int(), newCount: z.number().int().optional(), total: z.number().int(), items: z.array(WorkItem) }),
   conversations: z.object({ quiet: z.number().int(), total: z.number().int() }),
 })
 export type DashboardData = z.infer<typeof DashboardData>
@@ -168,7 +171,8 @@ export const FIXTURE: DashboardData = {
         title: 'fix: guard against duplicate-id responses in WebSocket handler',
         repo: 'XRPLF/xrpl-py',
         number: 1070,
-        updated: '2026-10-28T07:14:00Z',
+        updated: '28 Oct',
+        updatedAt: '2026-10-28 07:14Z',
         yourMove: true,
         note: 'Branch is behind main',
         openedByYou: true,

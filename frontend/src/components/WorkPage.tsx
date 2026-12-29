@@ -78,13 +78,13 @@ function useRestore(token: string | undefined) {
   return useMutation({
     mutationFn: async (key: string) => {
       if (!token) throw new Error('this session cannot restore items')
-      const res = await fetch('/cells/restore', {
+      const res = await fetch('/work/restore', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json', 'X-HelloGitty-Token': token },
-        body: JSON.stringify({ key: 'work', items: [key] }),
+        body: JSON.stringify({ key }),
       })
-      if (!res.ok) throw new Error(`the server answered ${res.status}`)
+      if (!res.ok) throw new Error(`It could not be restored: ${(await res.text()).trim() || `the server answered ${res.status}`}`)
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['work'] })
@@ -259,7 +259,7 @@ export function WorkPage() {
                       style={{ borderColor: 'var(--hg-line-strong)', color: 'var(--hg-text)' }}
                     >
                       <Undo2 size={11} aria-hidden="true" />
-                      Restore<span className="sr-only"> {r.title}</span>
+                      Restore{' '}<span className="sr-only">{r.title}</span>
                     </button>
                   )}
                 </div>
