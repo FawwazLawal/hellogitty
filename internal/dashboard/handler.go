@@ -1470,7 +1470,6 @@ func (h *Handler) build() (*page, error) {
 	}
 	p.Issues, p.IssueTotal = h.buildPanelIssues(watchedKeys)
 
-	pollFail := len(tel.Errors)
 	fullName := map[string]string{}
 	for _, r := range reports {
 		fullName[strings.ToLower(r.Owner+"/"+r.Name)] = r.Owner + "/" + r.Name
@@ -1485,20 +1484,14 @@ func (h *Handler) build() (*page, error) {
 	slices.SortFunc(failures, func(a, b failure) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.short), strings.ToLower(b.short)), strings.Compare(a.full, b.full))
 	})
-	var failWhy []string
 	for _, f := range failures {
-		failWhy = append(failWhy, failedLine(f.short, f.why))
 		p.FailedRepos = append(p.FailedRepos, newFailedRepo(f.full, "https://github.com/"+f.full, f.why))
 	}
 	if tel.PRError != "" {
-		pollFail++
 		p.FailedRepos = append(p.FailedRepos, newFailedRepo("PR search", "", tel.PRError))
-		failWhy = append(failWhy, failedLine("Searching for your pull requests", tel.PRError))
 	}
 	if p.Work.Err != "" {
-		pollFail++
 		p.FailedRepos = append(p.FailedRepos, newFailedRepo("your work", "", p.Work.Err))
-		failWhy = append(failWhy, failedLine("Refreshing Your work", p.Work.Err))
 	}
 	// Unresolved pull-request threads — one row per sent PR with any review thread the user
 	// has not replied to. Feeds /alerts/unresolved-threads.

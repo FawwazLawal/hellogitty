@@ -54,11 +54,6 @@ func answered(low, code string) bool {
 	return strings.Contains(low, "github: "+code) || strings.Contains(low, "status "+code)
 }
 
-// failedLine is one entry in the Check failed cell's explanation.
-func failedLine(name, raw string) string {
-	return name + ": " + checkError(raw)
-}
-
 // FriendlyErr holds a user-facing error broken into a short explanation and the raw detail.
 // Templates show Summary prominently and Detail in secondary text.
 type FriendlyErr struct {
