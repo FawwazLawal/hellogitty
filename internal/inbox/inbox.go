@@ -177,15 +177,29 @@ func dropOwnDone(entries []Entry, login string) []Entry {
 	}
 	out := entries[:0]
 	for _, e := range entries {
-		if e.Move == work.MoveDone {
-			owner, _, _ := strings.Cut(e.Repo, "/")
-			if strings.EqualFold(owner, login) {
-				continue
-			}
+		if e.Move == work.MoveDone && ownRepo(e.Repo, login) {
+			continue
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// moveOf is whose move the pull request's own state is: a finished one asks for nothing, even while
+// a comment someone wrote on it afterwards does.
+func moveOf(it work.Item) string {
+	if finished(it) {
+		return work.MoveDone
+	}
+	return it.Move
+}
+
+func finished(it work.Item) bool { return it.State == "MERGED" || it.State == "CLOSED" }
+
+// ownRepo reports whether login owns repo ("owner/name").
+func ownRepo(repo, login string) bool {
+	owner, _, _ := strings.Cut(repo, "/")
+	return strings.EqualFold(owner, login)
 }
 
 // WithOverlaps adds what the overlap watcher reported, for the issues it is still watching: one
@@ -246,6 +260,54 @@ func sortEntries(out []Entry) {
 	})
 }
 
+// said lists what others wrote on the pull request, one entry each: on an open one everything the
+// board fetched, on a finished one only what came after it was merged or closed.
+func said(it work.Item, entry func(id, kind, url, actor string, at time.Time, summary string) Entry) []Entry {
+	var out []Entry
+	for _, a := range it.Recent {
+		if a.Bot {
+			continue // a bot's findings are one pr_bot entry for the whole pull request, not one per comment
+		}
+		if finished(it) && (it.ClosedAt == nil || !a.At.After(*it.ClosedAt)) {
+			continue
+		}
+		kind, summary := KindComment, oneLine(a.Body, 160)
+		if a.Review != "" {
+			kind = KindReview
+			summary = a.Review
+			if threads := humanThreads(it.Threads); threads > 0 && a.Review == "CHANGES_REQUESTED" {
+				summary += ", " + plural(threads, "unresolved inline comment")
+			}
+			if a.Body != "" {
+				summary += ": " + oneLine(a.Body, 140)
+			}
+		} else if a.Path != "" {
+			summary = "Inline on " + filepath.Base(a.Path) + ": " + oneLine(a.Body, 140)
+		}
+		if summary == "" {
+			summary = "Commented"
+		}
+		if a.Edited() {
+			summary = "Edited: " + summary
+		}
+		e := entry(activityID(a), kind, a.URL, a.Author, a.At, summary)
+		e.Body = a.Body
+		e.ReviewState = a.Review
+		e.Path = a.Path
+		e.AuthorAssociation = a.AuthorAssociation
+		// Replied and ThreadURL ride together: either both set, or neither. recent() leaves
+		// a.Replied nil for issue-comment and review-body activities, so those entries omit the
+		// field pair and the drain reader looks at Move instead.
+		if a.Replied != nil {
+			replied := *a.Replied
+			e.Replied = &replied
+			e.ThreadURL = a.URL
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 func prEntries(it work.Item, login string, seen FirstSeen) []Entry {
 	base := "hg-" + slug(it.Repo) + "-" + strconv.Itoa(it.Number) + "-"
 	// entry carries the item's whose-move answer onto every pr_* entry it builds — merged, closed,
@@ -271,59 +333,32 @@ func prEntries(it work.Item, login string, seen FirstSeen) []Entry {
 		if it.MergedBy != "" {
 			summary = "Merged by @" + it.MergedBy
 		}
-		return append(out, entry("merged", KindState, "", it.MergedBy, at, summary))
+		merged := entry("merged", KindState, "", it.MergedBy, at, summary)
+		merged.Move = moveOf(it)
+		return append(append(out, merged), said(it, entry)...)
 	case "CLOSED":
 		at := it.UpdatedAt
 		if it.ClosedAt != nil {
 			at = *it.ClosedAt
 		}
 		if it.ClosedBy != "" && strings.EqualFold(it.ClosedBy, login) {
-			return append(out, entry("closed", KindState, "", it.ClosedBy, at, "You closed it without merging"))
+			closed := entry("closed", KindState, "", it.ClosedBy, at, "You closed it without merging")
+			closed.Move = moveOf(it)
+			return append(append(out, closed), said(it, entry)...)
 		}
 		e := entry("closed", KindState, "", it.ClosedBy, at, closedSummary(it))
-		e.Priority = "high"
-		return append(out, e)
+		e.Priority, e.Move = "high", moveOf(it)
+		return append(append(out, e), said(it, entry)...)
 	}
-
-	for _, a := range it.Recent {
-		if a.Bot {
-			continue // a bot's findings are one pr_bot entry for the whole pull request, not one per comment
-		}
-		kind, summary := KindComment, oneLine(a.Body, 160)
-		if a.Review != "" {
-			kind = KindReview
-			summary = a.Review
-			if threads := humanThreads(it.Threads); threads > 0 && a.Review == "CHANGES_REQUESTED" {
-				summary += ", " + plural(threads, "unresolved inline comment")
-			}
-			if a.Body != "" {
-				summary += ": " + oneLine(a.Body, 140)
-			}
-		} else if a.Path != "" {
-			summary = "Inline on " + filepath.Base(a.Path) + ": " + oneLine(a.Body, 140)
-		}
-		if summary == "" {
-			summary = "Commented"
-		}
-		e := entry(eventID(a.URL), kind, a.URL, a.Author, a.At, summary)
-		e.Body = a.Body
-		e.ReviewState = a.Review
-		e.Path = a.Path
-		e.AuthorAssociation = a.AuthorAssociation
-		// Replied and ThreadURL ride together: either both set, or neither. recent() leaves
-		// a.Replied nil for issue-comment and review-body activities, so those entries omit the
-		// field pair and the drain reader looks at Move instead.
-		if a.Replied != nil {
-			replied := *a.Replied
-			e.Replied = &replied
-			e.ThreadURL = a.URL
-		}
-		out = append(out, e)
-	}
+	out = append(out, said(it, entry)...)
 
 	reviewed := false
 	for _, a := range it.Recent {
-		if a.Review == "CHANGES_REQUESTED" && it.ChangesAt != nil && a.At.Equal(*it.ChangesAt) {
+		at := a.At
+		if a.Edited() {
+			at = a.Written
+		}
+		if a.Review == "CHANGES_REQUESTED" && it.ChangesAt != nil && at.Equal(*it.ChangesAt) {
 			reviewed = true // the review entry already says it
 		}
 	}
@@ -527,7 +562,8 @@ func benign(label string) bool {
 
 // labelEntries reports each label on a pull request of yours that isn't known to be benign, one
 // entry per label, for as long as the label stays. A label you added yourself is not reported: it
-// is your own action, not news. A label whose author is unknown still is.
+// is your own action, not news. A label whose author is unknown still
+// is, unless the repository is yours.
 func labelEntries(it work.Item, login string, seen FirstSeen) []Entry {
 	var out []Entry
 	base := "hg-" + slug(it.Repo) + "-" + strconv.Itoa(it.Number) + "-label-"
@@ -537,8 +573,8 @@ func labelEntries(it work.Item, login string, seen FirstSeen) []Entry {
 		}
 		id := base + strings.Trim(nonWord.ReplaceAllString(strings.ToLower(l), "-"), "-")
 		ev, known := it.LabeledBy[l]
-		if login != "" && strings.EqualFold(ev.Actor, login) {
-			continue
+		if login != "" && (strings.EqualFold(ev.Actor, login) || ev.Actor == "" && ownRepo(it.Repo, login)) {
+			continue // your own label; in your own repository, one with no name on it is taken for yours
 		}
 		when := ev.At
 		if !known || when.IsZero() {
@@ -547,12 +583,14 @@ func labelEntries(it work.Item, login string, seen FirstSeen) []Entry {
 		summary := "Labelled \u201c" + l + "\u201d"
 		if ev.Actor != "" {
 			summary += " by @" + ev.Actor
+		} else {
+			summary += " (who added it is not known)"
 		}
 		if it.State == "CLOSED" {
 			summary += " (now closed without merging)"
 		}
 		out = append(out, Entry{ID: id, Kind: KindLabel, Repo: it.Repo, Number: it.Number, URL: it.URL, Actor: ev.Actor,
-			OccurredAt: when.UTC(), Summary: summary, Priority: "high", Move: it.Move})
+			OccurredAt: when.UTC(), Summary: summary, Priority: "high", Move: moveOf(it)})
 	}
 	return out
 }
@@ -702,7 +740,10 @@ func issueEntry(it work.Item, login string, seen FirstSeen) (Entry, bool) {
 	if url == "" {
 		url = it.URL
 	}
-	id := "hg-" + slug(it.Repo) + "-" + strconv.Itoa(it.Number) + "-" + eventID(it.Last.URL)
+	if it.Last.Edited() {
+		summary = "Edited: " + summary
+	}
+	id := "hg-" + slug(it.Repo) + "-" + strconv.Itoa(it.Number) + "-" + activityID(*it.Last)
 	at := it.Last.At
 	if at.IsZero() {
 		at = seen(id)
@@ -750,6 +791,15 @@ func watchEntry(r store.RepoReport, w store.WatchReport, seen FirstSeen) (Entry,
 		summary += ": " + oneLine(w.Title, 100)
 	}
 	return Entry{ID: id, Kind: KindWatched, Repo: repo, Number: w.Number, URL: url, Actor: actor, OccurredAt: when.UTC(), Summary: summary}, true
+}
+
+// activityID is the id of what someone wrote. An edit that came after your last word is an event of
+// its own, so it has its own id: a reader that has seen the first text is told again.
+func activityID(a work.Activity) string {
+	if a.Edited() {
+		return eventID(a.URL) + "-edited-" + strconv.FormatInt(a.At.Unix(), 10)
+	}
+	return eventID(a.URL)
 }
 
 // eventID derives the id from GitHub's own comment, review or inline-comment id in the URL, so the
