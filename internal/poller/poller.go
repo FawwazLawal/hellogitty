@@ -364,7 +364,44 @@ func (p *Poller) PollAll(ctx context.Context) error {
 		p.status.OurPRs, p.status.PRsKnown = prev.OurPRs, prev.PRsKnown
 	}
 	p.mu.Unlock()
+	if prErr == nil {
+		if err := p.Store.Keep(keptPRs, prs, p.now()); err != nil {
+			log.Printf("poll: keep our PRs: %v", err)
+		}
+	}
 	return nil
+}
+
+// keptPRs names the list of our pull requests in the store.
+const keptPRs = "our_prs"
+
+// recall puts back the pull requests that the last finished cycle of an earlier run found, in the
+// repositories in targets, so that the numbers counted from them are right before the first cycle
+// ends. It does nothing once a cycle has finished.
+func (p *Poller) recall(targets []Target) {
+	var prs []OurPR
+	ok, err := p.Store.Kept(keptPRs, &prs)
+	if err != nil {
+		log.Printf("poll: recall our PRs: %v", err)
+	}
+	if !ok || err != nil {
+		return
+	}
+	tracked := map[string]bool{}
+	for _, t := range targets {
+		tracked[strings.ToLower(t.Owner+"/"+t.Name)] = true
+	}
+	here := prs[:0]
+	for _, pr := range prs {
+		if tracked[strings.ToLower(pr.Owner+"/"+pr.Name)] {
+			here = append(here, pr)
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.status.LastPoll.IsZero() {
+		p.status.OurPRs, p.status.PRsKnown = here, true
+	}
 }
 
 // PollOne polls one repository now, outside the cycle, and adds it to the last cycle's results so
@@ -414,8 +451,12 @@ func (p *Poller) PollOne(ctx context.Context, t Target) error {
 }
 
 // Expect sets the repositories the first cycle will check, so that until it finishes the dashboard
-// shows those and not every repository the database remembers (one you removed, say).
+// shows those and not every repository the database remembers (one you removed, say), with your pull
+// requests in them as an earlier run last found them.
 func (p *Poller) Expect(targets []Target) {
+	if p.Store != nil {
+		p.recall(targets)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.status.Targets == nil {

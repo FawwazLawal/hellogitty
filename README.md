@@ -208,6 +208,7 @@ After every poll HelloGitty writes `snapshot.json` (also served at `/snapshot.js
       "owner": "junegunn",
       "name": "fzf",
       "health": "ACTIVE",
+      "last_checked": "2026-10-19T08:02:30Z",
       "last_commit": "2026-10-17T09:23:00Z",
       "open_issues_total": 271,
       "open_issues_gfi": 0,
@@ -224,7 +225,8 @@ After every poll HelloGitty writes `snapshot.json` (also served at `/snapshot.js
 }
 ```
 
-`health` is `ACTIVE`, `SLOW`, `DORMANT` or `UNKNOWN` (never polled successfully). Watch `status` is
+`health` is `ACTIVE`, `SLOW`, `DORMANT` or `UNKNOWN` (never polled successfully). `last_checked` is
+when the repository was last polled successfully, `null` when it never was. Watch `status` is
 `STILL_OPEN`, `CLAIMED`, `CLOSED_FIXED` or `CLOSED_WONT`. `denied_prs_sample` holds up to ten
 recent pull requests from outside contributors that were closed without merging; bots are left
 out. The file is replaced atomically, so a reader never sees half of it.
@@ -316,10 +318,10 @@ your open pull requests change, in repositories you don't own. Each is one `pr_f
 reported once: another open pull request into the same branch, or a commit that landed on that
 branch since you opened yours. When the other pull request lands, the entry stays the same one. It
 has `"priority": "high"` when the change deleted or renamed one of your files, or when it has landed
-and GitHub reports a conflict on your pull request. An edit to a changelog or a lock file doesn't
-count, bots never do, and what overlapped already when you first ran a version with this check is
-shown on the page only. The page and the inbox show at most three for each pull request; the third
-says how many more there are. One request covers a repository. Files past the first 100 of a pull
+and GitHub reports a conflict on your pull request. An edit to a changelog, a lock file, or a file
+that five or more of the repository's other open pull requests have changed doesn't count, bots never do, and what overlapped already when you first ran a version with this check is
+shown on the page only, after anything new. The page and the inbox show at most three for each pull
+request, besides any that deleted or renamed a file; the last says how many more there are. One request covers a repository. Files past the first 100 of a pull
 request, the history of files past the first 20, and pull requests past the 50 updated last are not
 read; the log and the page then say "partly checked".
 
