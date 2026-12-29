@@ -44,8 +44,11 @@ test.describe('issues', () => {
       comparing full text fails for reasons that have nothing to do with
       paging — a flaky gate, which is a gate people learn to ignore.
     */
-    const firstKey = () => page.locator('ul li').first().locator('.font-mono').first().innerText()
+    const firstRow = page.getByRole('table').locator('tbody').getByRole('row').first()
+    const firstKey = async () =>
+      `${await firstRow.locator('span.font-mono').first().innerText()}#${await firstRow.getByRole('cell').first().innerText()}`
     const firstBefore = await firstKey()
+    expect(firstBefore, 'the row is read as owner/name#number').toMatch(/^[^/\s]+\/[^#\s]+#\d+$/)
     await expect(pager.getByText(/^Page 1 of/)).toBeVisible()
 
     await pager.getByRole('button', { name: 'Next' }).click()
