@@ -724,7 +724,7 @@ func overlapReports(rows []store.Overlap, watching, pulls map[string]bool, partl
 			out = append(out, o)
 		}
 	}
-	for _, p := range overlap.Pairs(rows, pulls) {
+	for _, p := range overlap.First(overlap.Pairs(rows, pulls)) {
 		out = append(out, p.Overlap)
 	}
 	return append(out, partly...)

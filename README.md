@@ -318,8 +318,8 @@ branch since you opened yours. When the other pull request lands, the entry stay
 has `"priority": "high"` when the change deleted or renamed one of your files, or when it has landed
 and GitHub reports a conflict on your pull request. An edit to a changelog or a lock file doesn't
 count, bots never do, and what overlapped already when you first ran a version with this check is
-shown on the page only. The page and the inbox show at most three for each pull request; the third
-says how many more there are. One request covers a repository. Files past the first 100 of a pull
+shown on the page only, after anything new. The page and the inbox show at most three for each pull
+request, besides any that deleted or renamed a file; the last says how many more there are. One request covers a repository. Files past the first 100 of a pull
 request, the history of files past the first 20, and pull requests past the 50 updated last are not
 read; the log and the page then say "partly checked".
 

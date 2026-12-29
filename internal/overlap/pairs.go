@@ -8,8 +8,8 @@ import (
 	"github.com/FawwazLawal/hellogitty/internal/store"
 )
 
-// maxPairs is how many pairs are shown for one of your pull requests; the last says how many more
-// there are.
+// maxPairs is how many pairs are shown for one of your pull requests, those that removed a shared
+// file aside; the last says how many more there are.
 const maxPairs = 3
 
 // FilePartly is the signal of the row that says a pull request was not checked in full.
@@ -33,9 +33,9 @@ type Pair struct {
 	Quiet  bool // it was there when the check was switched on, and nothing has changed since
 }
 
-// Pairs reads the pairs of the pull requests in open, by Key, out of the overlap table's rows, in
-// the order they were recorded, those that removed a shared file first: at most maxPairs for each
-// pull request.
+// Pairs reads the pairs of the pull requests in open, by Key, out of the overlap table's rows: for
+// each pull request first those that removed a shared file, then what is news, then what was there
+// when the check was switched on, each in the order they were recorded.
 func Pairs(rows []store.Overlap, open map[string]bool) []Pair {
 	at, news := map[string]int{}, map[string]bool{}
 	byPull := map[string][]Pair{}
@@ -81,20 +81,40 @@ func Pairs(rows []store.Overlap, open map[string]bool) []Pair {
 		for i := range ps {
 			ps[i].Quiet = ps[i].Quiet && !news[k+" "+ps[i].Signal]
 		}
-		slices.SortStableFunc(ps, func(a, b Pair) int {
+		rank := func(p Pair) int {
 			switch {
-			case a.Gone == b.Gone:
+			case p.Gone:
 				return 0
-			case a.Gone:
-				return -1
+			case !p.Quiet:
+				return 1
 			}
-			return 1
-		})
-		if more := len(ps) - maxPairs; more > 0 {
-			ps = ps[:maxPairs]
-			ps[maxPairs-1].Summary += " (and " + strconv.Itoa(more) + " more like this)"
+			return 2
 		}
+		slices.SortStableFunc(ps, func(a, b Pair) int { return rank(a) - rank(b) })
 		out = append(out, ps...)
+	}
+	return out
+}
+
+// First keeps every pair that removed a shared file and the first maxPairs of the others, for each
+// pull request. The last one kept says how many more there are. It leaves pairs as they are.
+func First(pairs []Pair) []Pair {
+	left, last := map[string]int{}, map[string]int{}
+	var out []Pair
+	for _, p := range pairs {
+		k := Key(p.Repo, p.Number)
+		if !p.Gone {
+			if left[k]++; left[k] > maxPairs {
+				continue
+			}
+			last[k] = len(out)
+		}
+		out = append(out, p)
+	}
+	for k, i := range last {
+		if more := left[k] - maxPairs; more > 0 {
+			out[i].Summary += " (and " + strconv.Itoa(more) + " more like this)"
+		}
 	}
 	return out
 }
