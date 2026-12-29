@@ -1,0 +1,55 @@
+package dashboard
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/FawwazLawal/hellogitty/web"
+)
+
+// Each failed check says why in plain words and gives GitHub's own text beside them, once: the
+// repositories, the search for your pull requests and the refresh of your work.
+func TestFailedChecksSayWhy(t *testing.T) {
+	const gone, slow, odd = "github: 404 from https://api.github.com/repos/gone/x: Not Found", "context deadline exceeded", "something nobody has words for"
+	h := handler(fakeSource{pipe: pipeFixture(t), workErr: slow,
+		tel: Telemetry{Errors: map[string]string{"gone/x": gone, "odd/y": odd}, PRError: slow}})
+	h.AlertCheckFailedTemplate, h.AlertDataStaleTemplate = web.AlertCheckFailed, web.AlertDataStale
+	want := []AlertFailedRepo{
+		{"x", "GitHub can't find it (renamed, deleted, or private?).", gone},
+		{"y", odd, ""},
+		{"PR search", "GitHub took too long to answer.", slow},
+		{"your work", "GitHub took too long to answer.", slow},
+	}
+	code, body := get(t, h, "/app/api/alerts.json")
+	var doc struct {
+		Checks struct {
+			Failed []AlertFailedRepo `json:"failed"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal([]byte(body), &doc); err != nil || code != http.StatusOK {
+		t.Fatalf("status %d, %v", code, err)
+	}
+	if !slices.Equal(doc.Checks.Failed, want) {
+		t.Errorf("got  %+v\nwant %+v", doc.Checks.Failed, want)
+	}
+	// The data lists the failures twice, for two pages.
+	if n := strings.Count(body, `"errorRaw"`); n != 2*len(want) {
+		t.Errorf("errorRaw is there %d times; want it on each of the %d rows, empty or not", n, 2*len(want))
+	}
+
+	// The older pages show the same, to their end.
+	for path, last := range map[string]string{"/alerts/check-failed": "HelloGitty tries again on the next check", "/alerts/data-stale": "</html>"} {
+		_, page := get(t, h, path)
+		for _, w := range []string{"GitHub took too long to answer.", "renamed, deleted, or private?", odd, last} {
+			if !strings.Contains(page, w) {
+				t.Errorf("%s does not say %q", path, w)
+			}
+		}
+	}
+	if _, page := get(t, h, "/alerts/check-failed"); !strings.Contains(page, "("+gone+")") || strings.Contains(page, "("+odd+")") {
+		t.Error("the page about failed checks: want GitHub's own text once, beside the plain words")
+	}
+}

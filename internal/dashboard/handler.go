@@ -371,8 +371,9 @@ type mascot struct {
 }
 
 type failedRepo struct {
-	Name  string
-	Error string
+	Name     string
+	Error    string // what went wrong, in plain words
+	ErrorRaw string // GitHub's own words, when they say more
 }
 
 type stageHead struct{ Abbr, Name string }
@@ -1473,11 +1474,13 @@ func (h *Handler) build() (*page, error) {
 	if tel.PRError != "" {
 		pollFail++
 		failNames = append(failNames, "PR search")
+		why["PR search"] = tel.PRError
 		failWhy = append(failWhy, failedLine("Searching for your pull requests", tel.PRError))
 	}
 	if p.Work.Err != "" {
 		pollFail++
 		failNames = append(failNames, "your work")
+		why["your work"] = p.Work.Err
 		failWhy = append(failWhy, failedLine("Refreshing Your work", p.Work.Err))
 	}
 	// Unresolved pull-request threads — one row per sent PR with any review thread the user
@@ -1541,7 +1544,11 @@ func (h *Handler) build() (*page, error) {
 	p.ClaimedCount = len(p.ClaimedWatch)
 	p.ClosedCount = len(p.ClosedWatch)
 	for _, n := range failNames {
-		p.FailedRepos = append(p.FailedRepos, failedRepo{Name: n, Error: why[n]})
+		f := failedRepo{Name: n, Error: checkError(why[n])}
+		if f.Error != why[n] {
+			f.ErrorRaw = why[n]
+		}
+		p.FailedRepos = append(p.FailedRepos, f)
 	}
 
 	p.SecurityFeed = h.Source.Security()
