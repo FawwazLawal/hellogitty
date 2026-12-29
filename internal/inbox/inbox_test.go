@@ -388,7 +388,7 @@ func TestOurPRClosedOrLabelledIsShouted(t *testing.T) {
 		!l.OccurredAt.Equal(labelled) || l.Priority != "high" {
 		t.Errorf("unknown label: %+v", l)
 	}
-	if p := byID["hg-o-r-5-label-policy-needs-maintainer-decision"]; p.Summary != "Labelled “policy: needs maintainer decision”" || !p.OccurredAt.Equal(closed.Add(time.Hour)) {
+	if p := byID["hg-o-r-5-label-policy-needs-maintainer-decision"]; p.Summary != "Labelled “policy: needs maintainer decision” (who added it is not known)" || !p.OccurredAt.Equal(closed.Add(time.Hour)) {
 		t.Errorf("a label with no event in sight keeps its first-seen time: %+v", p)
 	}
 	for _, id := range []string{"hg-lakehq-sail-2821-label-size-s", "hg-o-r-5-label-community", "hg-o-r-5-label-area-docs", "hg-x-y-9-label-spam"} {
