@@ -80,6 +80,7 @@ type Source interface {
 	Telemetry() Telemetry
 	Pipeline() (*pipeline.State, error)
 	Work() (*work.Board, string, bool)
+	WorkState() work.RefreshState
 	Security() security.Feed
 	WriteStatus() []WriteStatus
 }
@@ -659,6 +660,11 @@ var funcs = template.FuncMap{
 // surfaced per loop but does not gate `status`: a single repository failing to poll should not
 // take the whole service down, and a number that is surfaced and never acted on is how a check
 // quietly stops being a check — what we act on is the loop still turning.
+//
+// A partial work board is judged the same way. One search that timed out is normally whole again
+// at the next refresh, so it is named in the answer (`missing`, `last_complete`) without failing
+// the check. When no refresh has come back whole for 2.5x the interval, part of the board has
+// been old for as long as a stopped loop would be, and that does fail it. See issue #359.
 func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	tel := h.Source.Telemetry()
@@ -675,6 +681,13 @@ func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 		// checks, kept apart from Errors so that number can reach zero on a recovered cycle.
 		Retried        *int  `json:"retried,omitempty"`
 		Partial        *bool `json:"partial,omitempty"`
+		// Missing names the searches the latest refresh could not read; LastComplete is when
+		// one last read them all. Overdue says a partial board has been so for too long.
+		Missing      []string `json:"missing,omitempty"`
+		LastComplete string   `json:"last_complete,omitempty"`
+		Overdue      bool     `json:"partial_overdue,omitempty"`
+		LastError    string   `json:"last_error,omitempty"`
+		LastErrorAt  string   `json:"last_error_at,omitempty"`
 		NeverPolled    bool  `json:"never_polled,omitempty"`
 		NeverRefreshed bool  `json:"never_refreshed,omitempty"`
 	}
@@ -730,8 +743,25 @@ func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 		repoLoop.Stale = !withinGrace(repoInterval)
 	}
 
-	workLoop := loopOut{Name: "work_refresh", Interval: int(workInterval / time.Minute)}
+	state := h.Source.WorkState()
+	workLoop := loopOut{Name: "work_refresh", Interval: int(workInterval / time.Minute), Errors: state.Failures}
 	workLoop.Partial = &partial
+	workLoop.Missing = state.Missing
+	if !state.LastComplete.IsZero() {
+		workLoop.LastComplete = state.LastComplete.UTC().Format(time.RFC3339)
+	}
+	if state.LastError != "" {
+		// The short reason, never the raw text: that one can carry addresses.
+		workLoop.LastError = healthReason(state.LastError)
+		workLoop.LastErrorAt = state.LastErrorAt.UTC().Format(time.RFC3339)
+	}
+	if partial {
+		if state.LastComplete.IsZero() {
+			workLoop.Overdue = !withinGrace(workInterval)
+		} else {
+			workLoop.Overdue = now.Sub(state.LastComplete) > 5*workInterval/2
+		}
+	}
 	if board != nil && !board.FetchedAt.IsZero() {
 		workLoop.Last = board.FetchedAt.UTC().Format(time.RFC3339)
 		workLoop.Age = int(now.Sub(board.FetchedAt) / time.Minute)
@@ -755,7 +785,7 @@ func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 		files = append(files, f)
 	}
 
-	ok := !repoLoop.Stale && !workLoop.Stale && !partial
+	ok := !repoLoop.Stale && !workLoop.Stale && !workLoop.Overdue
 	for _, f := range files {
 		if !f.Current {
 			ok = false
@@ -778,6 +808,14 @@ func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// healthReason is checkError for /health: an error it has no words for is left to the log.
+func healthReason(raw string) string {
+	if why := checkError(raw); why != raw {
+		return why
+	}
+	return "the refresh failed; the log has the full error."
 }
 
 func (h *Handler) now() time.Time {
