@@ -92,18 +92,21 @@ const fragIssue = `fragment issue on Issue {
 // walks, so sub-responses can be merged in place without reorder.
 var boardSearches = []struct {
 	Name  string   // the data alias and the variable name
-	First int      // search page size
+	First int      // how many to read; the open pull requests are read up to openPRMax instead
 	Body  string   // fragment spreads in the node selection
 	Frags []string // fragment definitions the spreads reach, transitively
+	// All marks a list meant to hold everything there is, so one that doesn't is named in Board.Cut.
+	// The others show the latest few on purpose.
+	All bool
 }{
-	{"prsOpen", 50, "...pr ...detail ...mine", []string{fragWho, fragSaid, fragPR, fragDetail, fragMine}},
-	{"prsDone", 20, "...pr ...mine ...late", []string{fragWho, fragSaid, fragPR, fragMine, fragLate}},
-	{"issues", 40, "...issue", []string{fragWho, fragSaid, fragIssue}},
-	{"issuesDone", 10, "...issue", []string{fragWho, fragSaid, fragIssue}},
-	{"requested", 20, "...pr", []string{fragWho, fragSaid, fragPR}},
-	{"reviewed", 20, "...pr", []string{fragWho, fragSaid, fragPR}},
-	{"incoming", 30, "...pr", []string{fragWho, fragSaid, fragPR}},
-	{"triage", 30, "...issue", []string{fragWho, fragSaid, fragIssue}},
+	{"prsOpen", 50, "...pr ...detail ...mine", []string{fragWho, fragSaid, fragPR, fragDetail, fragMine}, true},
+	{"prsDone", 20, "...pr ...mine ...late", []string{fragWho, fragSaid, fragPR, fragMine, fragLate}, false},
+	{"issues", 40, "...issue", []string{fragWho, fragSaid, fragIssue}, false},
+	{"issuesDone", 10, "...issue", []string{fragWho, fragSaid, fragIssue}, false},
+	{"requested", 20, "...pr", []string{fragWho, fragSaid, fragPR}, true},
+	{"reviewed", 20, "...pr", []string{fragWho, fragSaid, fragPR}, true},
+	{"incoming", 30, "...pr", []string{fragWho, fragSaid, fragPR}, true},
+	{"triage", 30, "...issue", []string{fragWho, fragSaid, fragIssue}, false},
 }
 
 // subQuery is the self-contained GraphQL body for one search. It declares only the variable
@@ -113,16 +116,21 @@ func subQuery(name string, first int, body string, frags []string) string {
 	return strings.Join(frags, "\n") + fmt.Sprintf(
 		`
 query($%s: String!) {
-  %s: search(type: ISSUE, query: $%s, first: %d) { nodes { __typename %s } }
+  %s: search(type: ISSUE, query: $%s, first: %d) { issueCount nodes { __typename %s } }
   rateLimit { cost remaining }
 }`, name, name, name, first, body)
 }
 
 // openPRPage is the page size of the open-PR search. Its nodes are the board's heaviest (checks,
 // review threads, timeline), and a page of 50 of them is what came back as a 502 or as a body
-// cut off in transit. Smaller pages ask the same question in pieces; the board's cap, the search's
-// First, is unchanged.
+// cut off in transit. Smaller pages ask the same question in pieces.
 const openPRPage = 20
+
+// openPRMax is how many of your open pull requests the board reads. One left out is not on the
+// board, so nothing said on it reaches the inbox: it is set well above what a person keeps open, and
+// Board.Cut says so when it is not enough. The search's own First is for a client that sends one
+// request, where GitHub allows no more than a hundred.
+const openPRMax = 200
 
 // pagedSubQuery is subQuery for a search read page by page: one page of up to `page` nodes after
 // the $after cursor, with the page info to ask for the next.
@@ -130,7 +138,7 @@ func pagedSubQuery(name string, page int, body string, frags []string) string {
 	return strings.Join(frags, "\n") + fmt.Sprintf(
 		`
 query($%s: String!, $after: String) {
-  %s: search(type: ISSUE, query: $%s, first: %d, after: $after) { pageInfo { hasNextPage endCursor } nodes { __typename %s } }
+  %s: search(type: ISSUE, query: $%s, first: %d, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { __typename %s } }
   rateLimit { cost remaining }
 }`, name, name, name, page, body)
 }
@@ -336,6 +344,8 @@ type node struct {
 }
 
 type search struct {
+	// IssueCount is how many results GitHub has in all, read or not.
+	IssueCount int `json:"issueCount"`
 	// PageInfo is only asked for by a paged search (see pagedSubQuery).
 	PageInfo struct {
 		HasNextPage bool   `json:"hasNextPage"`
@@ -421,11 +431,12 @@ func fetch(ctx context.Context, gh *github.Client, login string, maintain []stri
 	vars, label := queries(login, maintain, since)
 	var data boardData
 	var msgs, unread []string
+	var cut []Cut
 	for _, s := range boardSearches {
 		var sub boardData
 		var err error
 		if s.Name == "prsOpen" {
-			err = fetchPaged(ctx, gh, s.Name, vars[s.Name], s.First, s.Body, s.Frags, &sub)
+			err = fetchPaged(ctx, gh, s.Name, vars[s.Name], openPRMax, s.Body, s.Frags, &sub)
 		} else {
 			err = gh.GraphQL(ctx, subQuery(s.Name, s.First, s.Body, s.Frags), map[string]any{s.Name: vars[s.Name]}, &sub)
 		}
@@ -434,6 +445,8 @@ func fetch(ctx context.Context, gh *github.Client, login string, maintain []stri
 		if err != nil {
 			msgs = append(msgs, fmt.Sprintf("%s: %s", s.Name, err.Error()))
 			unread = append(unread, s.Name)
+		} else if r := sub.search(s.Name); s.All && r.IssueCount > len(r.Nodes) {
+			cut = append(cut, Cut{Search: s.Name, Read: len(r.Nodes), Of: r.IssueCount})
 		}
 		mergeSubData(&data, &sub, s.Name)
 	}
@@ -441,7 +454,7 @@ func fetch(ctx context.Context, gh *github.Client, login string, maintain []stri
 		return nil, &incomplete{&github.GraphQLError{Messages: msgs}, unread}
 	}
 	b := assemble(&data, login, maintain, label)
-	b.Cost, b.Remaining = data.RateLimit.Cost, data.RateLimit.Remaining
+	b.Cost, b.Remaining, b.Cut = data.RateLimit.Cost, data.RateLimit.Remaining, cut
 	if len(msgs) > 0 {
 		return b, &incomplete{&github.GraphQLError{Messages: msgs}, unread}
 	}
@@ -464,6 +477,9 @@ func fetchPaged(ctx context.Context, gh *github.Client, name string, q any, max 
 		var page boardData
 		err := gh.GraphQL(ctx, pagedSubQuery(name, size, body, frags), vars, &page)
 		out.PRsOpen.Nodes = append(out.PRsOpen.Nodes, page.PRsOpen.Nodes...)
+		if n := page.PRsOpen.IssueCount; n > out.PRsOpen.IssueCount {
+			out.PRsOpen.IssueCount = n // a page that failed has none
+		}
 		out.RateLimit.Cost += page.RateLimit.Cost
 		if page.RateLimit.Remaining != 0 {
 			out.RateLimit.Remaining = page.RateLimit.Remaining
@@ -482,27 +498,35 @@ func fetchPaged(ctx context.Context, gh *github.Client, name string, q any, max 
 	return nil
 }
 
+// search is the named search's part of the data, nil for a name the board doesn't have.
+func (d *boardData) search(name string) *search {
+	switch name {
+	case "prsOpen":
+		return &d.PRsOpen
+	case "prsDone":
+		return &d.PRsDone
+	case "issues":
+		return &d.Issues
+	case "issuesDone":
+		return &d.IssuesDone
+	case "requested":
+		return &d.Requested
+	case "reviewed":
+		return &d.Reviewed
+	case "incoming":
+		return &d.Incoming
+	case "triage":
+		return &d.Triage
+	}
+	return nil
+}
+
 // mergeSubData copies the one populated search field, and the rate-limit totals, from a sub-
 // response into the aggregate. remaining comes from the last call that reported one, so it
 // reflects the state after the whole refresh; cost is summed across calls.
 func mergeSubData(dst, src *boardData, name string) {
-	switch name {
-	case "prsOpen":
-		dst.PRsOpen = src.PRsOpen
-	case "prsDone":
-		dst.PRsDone = src.PRsDone
-	case "issues":
-		dst.Issues = src.Issues
-	case "issuesDone":
-		dst.IssuesDone = src.IssuesDone
-	case "requested":
-		dst.Requested = src.Requested
-	case "reviewed":
-		dst.Reviewed = src.Reviewed
-	case "incoming":
-		dst.Incoming = src.Incoming
-	case "triage":
-		dst.Triage = src.Triage
+	if to := dst.search(name); to != nil {
+		*to = *src.search(name)
 	}
 	dst.RateLimit.Cost += src.RateLimit.Cost
 	if src.RateLimit.Remaining != 0 {
