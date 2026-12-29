@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"os"
 	"strings"
 	"time"
 
@@ -205,8 +204,8 @@ func runTrack(args []string, on bool) error {
 		}
 		return err
 	}
-	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
-		info, err := github.New(token).Repo(context.Background(), r.Owner, r.Name)
+	if gh, err := githubClient(cfg); err == nil { // without a token the name is taken as typed
+		info, err := gh.Repo(context.Background(), r.Owner, r.Name)
 		var se *github.StatusError
 		switch {
 		case errors.As(err, &se) && se.Code == 404:

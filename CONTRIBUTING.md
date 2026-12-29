@@ -50,6 +50,16 @@ git checkout -- web/app && git clean -fd web/app
 
 Once a group of screen changes has merged, one pull request rebuilds `web/app` with `scripts/bundle.sh build` and changes nothing else.
 
+The browser tests run on every pull request. To run them yourself, with made-up data and no token:
+
+```bash
+cd frontend && pnpm exec playwright install chromium && cd ..
+scripts/bundle.sh build
+scripts/browser-tests.sh
+```
+
+A test that fails for a known fault, or may be skipped, is listed in `frontend/e2e/ci-summary.mjs`. When you fix such a fault, delete its line.
+
 The `main` branch is for releases only. All work targets `dev`.
 
 ## Code style

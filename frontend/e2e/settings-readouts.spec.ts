@@ -25,8 +25,8 @@ interface WireDoc {
     layoutDefault: string
     maintain: string[]
   }
-  polling: { intervalMinutes: number; lastPollUtc: string; nextPollUtc: string; known: boolean }
-  api: { known: boolean; used: number; limit: number; percent: number; resetUtc: string }
+  polling: { intervalMinutes: number; workIntervalMinutes: number; lastPollUtc: string; nextPollUtc: string; known: boolean; lastCycleMs: number }
+  api: { known: boolean; used: number; limit: number; percent: number; resetUtc: string; callsPerCycle: number }
   repos: { tracked: string[]; count: number; removed: string[]; inPipeline: number }
   hasPipeline: boolean
 }
@@ -43,8 +43,8 @@ function doc(over: Partial<WireDoc>): WireDoc {
       layoutDefault: '',
       maintain: [],
     },
-    polling: { intervalMinutes: 60, lastPollUtc: '2026-11-07 00:00:00Z', nextPollUtc: '2026-11-07 01:00:00Z', known: true },
-    api: { known: true, used: 100, limit: 5000, percent: 2, resetUtc: '2026-11-07 00:30:00Z' },
+    polling: { intervalMinutes: 60, workIntervalMinutes: 5, lastPollUtc: '2026-11-07 00:00:00Z', nextPollUtc: '2026-11-07 01:00:00Z', known: true, lastCycleMs: 1200 },
+    api: { known: true, used: 100, limit: 5000, percent: 2, resetUtc: '2026-11-07 00:30:00Z', callsPerCycle: 12 },
     repos: { tracked: [], count: 0, removed: [], inPipeline: 0 },
     hasPipeline: false,
     ...over,
@@ -78,7 +78,7 @@ test.describe('/settings — maintain list + pipeline targets', () => {
   test('Maintain list renders every entry when configured', async ({ page }) => {
     await serveSession(page)
     await serveSettings(page, doc({ config: { ...doc({}).config, maintain: ['acmeorg', 'other-org/some-repo'] } }))
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.goto('/settings#repos', { waitUntil: 'networkidle' })
 
     // The section carries its own heading with "config file" badge.
     const heading = page.getByText(/Maintain list/i)
@@ -92,9 +92,12 @@ test.describe('/settings — maintain list + pipeline targets', () => {
 
   test('Maintain list is HIDDEN when the config has no maintain entries', async ({ page }) => {
     await serveSession(page)
-    await serveSettings(page, doc({ config: { ...doc({}).config, maintain: [] } }))
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await serveSettings(page, doc({ repos: { tracked: ['someowner/tracked'], count: 1, removed: [], inPipeline: 0 } }))
+    await page.goto('/settings#repos', { waitUntil: 'networkidle' })
 
+    // The settings were read and the pane is open, so its absence means something.
+    await expect(page.getByRole('heading', { name: 'Repositories', level: 2 })).toBeVisible()
+    await expect(page.getByText('someowner/tracked').first()).toBeVisible()
     await expect(page.getByText(/Maintain list/i)).toHaveCount(0)
     await expect(page.getByText('config file')).toHaveCount(0)
   })
@@ -104,7 +107,7 @@ test.describe('/settings — maintain list + pipeline targets', () => {
 
     // CONFIGURED: row renders with the count.
     await serveSettings(page, doc({ hasPipeline: true, repos: { tracked: [], count: 0, removed: [], inPipeline: 7 } }))
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.goto('/settings#server', { waitUntil: 'networkidle' })
     const row = page.getByText('Pipeline targets')
     await expect(row).toBeVisible()
     // The value renders on the same row as the label — assert both in one
@@ -116,8 +119,10 @@ test.describe('/settings — maintain list + pipeline targets', () => {
   test('Pipeline targets row is HIDDEN when hasPipeline is false — no "0 targets" for a user without a pipeline', async ({ page }) => {
     await serveSession(page)
     await serveSettings(page, doc({ hasPipeline: false, repos: { tracked: [], count: 0, removed: [], inPipeline: 0 } }))
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.goto('/settings#server', { waitUntil: 'networkidle' })
 
+    // The settings were read and their pane is open, so its absence means something.
+    await expect(page.getByText('localhost:7365')).toBeVisible()
     await expect(page.getByText('Pipeline targets')).toHaveCount(0)
   })
 
@@ -132,8 +137,11 @@ test.describe('/settings — maintain list + pipeline targets', () => {
       }),
     )
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/settings', { waitUntil: 'networkidle' })
-    await expectNoHorizontalOverflow(page, 390)
+    for (const pane of ['repos', 'server']) {
+      await page.goto('about:blank')
+      await page.goto(`/settings#${pane}`, { waitUntil: 'networkidle' })
+      await expectNoHorizontalOverflow(page, 390)
+    }
     await page.setViewportSize(viewport ?? { width: 1400, height: 1000 })
     void info
   })

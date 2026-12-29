@@ -9,6 +9,9 @@ on:
     branches: [dev, main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -97,14 +100,12 @@ jobs:
 
       # THE FIRST-LOAD JAVASCRIPT BUDGET, WHERE IT CAN ACTUALLY RUN.
       #
-      # frontend/e2e/budget.spec.ts is the thorough version, but it is
-      # Playwright and CI does not run Playwright. So `motion` crossed a
-      # 150 KB ceiling and landed on dev at 197 KB with every check green:
-      # the gate existed, was correct, and simply never executed on the
-      # path that merges code.
+      # frontend/e2e/budget.spec.ts is the thorough version, and the browser job
+      # below runs it. Before that job existed, `motion` crossed a 150 KB ceiling
+      # and landed on dev at 197 KB with every check green. This step stays: it
+      # is quick, and it measures without a browser.
       #
-      # This step is the one that stands between a regression and dev.
-      # The Playwright spec stays the detailed version. If the two ever
+      # The browser test stays the detailed version. If the two ever
       # disagree, the two measurements have to be made to match; neither
       # is authoritative over the other just by convention.
       #
@@ -202,3 +203,66 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/bundle.sh check
+
+  # The browser tests, against a test build of the app and a made-up GitHub, both
+  # on the runner. That build has the tag e2e; it never reads a token and connects
+  # to nothing else. Which tests are left out, and why, is in
+  # frontend/playwright.ci.config.ts; which may be skipped, in
+  # frontend/e2e/ci-summary.mjs. Any other skip fails the job.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.9"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Vet and test the test build
+        run: |
+          go vet -tags e2e ./...
+          go test -tags e2e ./cmd/... ./internal/security ./internal/e2e/...
+
+      # Built as release.yml builds it. The test build is the control: if the
+      # search finds nothing there either, it proves nothing.
+      - name: The released app has no test setting
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=v0.0.1" -o /tmp/released ./cmd/hellogitty
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=v0.0.1" -tags e2e -o /tmp/testbuild ./cmd/hellogitty
+          grep -qa HELLOGITTY_GITHUB_API /tmp/testbuild || { echo "::error::the control found nothing"; exit 1; }
+          if grep -qa HELLOGITTY_GITHUB_API /tmp/released; then echo "::error::the released app has the test setting"; exit 1; fi
+          /tmp/testbuild -version | grep "browser test build"
+          # git's own --tags in these files is fine
+          if grep -nE -- '(^|[^-])-tags|go (build|install|run).*--tags|GOFLAGS' .github/workflows/release.yml start.sh; then echo "::error::a release or the launcher sets a build tag"; exit 1; fi
+
+      # Built fresh: a pull request with screen changes leaves web/app behind.
+      - name: Build the web app
+        run: scripts/bundle.sh build
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: scripts/browser-tests.sh
+
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests
+          path: frontend/test-results
+          retention-days: 7
+          if-no-files-found: ignore
