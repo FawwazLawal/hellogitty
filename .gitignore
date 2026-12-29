@@ -36,6 +36,9 @@ docs/profile-capture.png
 
 # Written by the app as it runs, and by the extension build
 unreplied.json
+# left behind when a write is cut off
+.unreplied.json.*.tmp
+.inbox.json.*.tmp
 monitor/extension/dist/
 frontend/node_modules/
 
