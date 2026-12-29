@@ -5,8 +5,14 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ## Unreleased
 
+### Added
+
+- An edit of a comment after your last word, and a comment on a pull request after it was merged or closed, are your move and reach the inbox. A maintainer's reaction to your comment counts as an answer, and so does yours to theirs. (#373, #348, #349, #350)
+
 ### Fixed
 
+- A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
+- A label you added yourself is no longer reported at high priority once ten newer label events have come after it. In your own repositories a label with no name on it is taken for yours; elsewhere it says who added it is not known. (#379)
 - `/health` no longer answers 503 because one search of the latest work refresh failed. It says what is `missing`, when the board was last complete, and why, and it answers 503 once no refresh has been complete for 2.5 times the interval. `work_refresh` also counts failed refreshes in `errors`, which always read 0. (fixes #359)
 
 ## v0.2.0 (47) · Black Bombay (baby) · 2026-12-13

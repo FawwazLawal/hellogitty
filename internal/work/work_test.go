@@ -314,7 +314,7 @@ func TestAutomatedCommentsAreNotReplies(t *testing.T) {
 		// golang/go: Gerrit import notices come from gopherbot, a User account.
 		{Author: &actor{Login: "gopherbot", Typename: "User"}, Body: "This PR has been imported to Gerrit for code review.", CreatedAt: tp(at.Add(time.Hour))},
 	}
-	if l := latest(n); l == nil || l.Author != "me" {
+	if l := latest(n, "me"); l == nil || l.Author != "me" {
 		t.Errorf("the newest human comment is mine: %+v", l)
 	}
 	if r := recent(n, nil, "me"); len(r) != 0 {

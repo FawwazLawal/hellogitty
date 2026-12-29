@@ -60,13 +60,56 @@ func mentions(body, login string) bool {
 	return regexp.MustCompile(`(?i)(^|[^\w-])@` + regexp.QuoteMeta(login) + `\b`).MatchString(body)
 }
 
-// otherSpoke reports whether someone other than login wrote the newest activity, after t.
+// otherSpoke reports whether someone other than login wrote the newest activity, after t, and login
+// hasn't answered it with a reaction.
 func otherSpoke(it *Item, login string, after *time.Time) bool {
-	if it.Last == nil || same(it.Last.Author, login) {
+	if it.Last == nil || same(it.Last.Author, login) || it.React != nil {
 		return false
 	}
 	return after == nil || it.Last.At.After(*after)
 }
+
+// lateWord makes a finished pull request of yours your move again when someone wrote on it after it
+// was merged or closed, until you answer or react.
+func lateWord(it *Item, login string) {
+	if it.ClosedAt == nil {
+		return
+	}
+	var late *Activity
+	for i := range it.Recent {
+		a := &it.Recent[i]
+		// A comment on the code is still unanswered when it is listed; one on the conversation is
+		// when nobody but others spoke last there.
+		if a.Bot || !a.At.After(*it.ClosedAt) || (a.Replied == nil && !otherSpoke(it, login, nil)) {
+			continue
+		}
+		if late == nil || a.At.After(late.At) {
+			late = a
+		}
+	}
+	if late == nil {
+		return
+	}
+	it.Move, it.Level, it.Since, it.Quote = MoveYou, "caution", late.At, late
+	it.Status += "; " + at(late.Author) + " " + verb(late) + " after that"
+}
+
+// answered says whose move it is when nothing more is asked of login: otherwise, or the reaction
+// that answered the newest comment.
+func answered(it *Item, login, otherwise string) {
+	it.Move, it.Status = MoveThem, otherwise
+	if r := it.React; r != nil {
+		it.Since = r.At
+		it.Status = at(r.By) + " reacted" + emoji[r.Content] + " to your comment"
+		if same(r.By, login) {
+			it.Status = "You reacted" + emoji[r.Content] + " to " + at(it.Last.Author) + "'s comment"
+		}
+	}
+}
+
+// emoji shows GitHub's names for the reactions.
+var emoji = map[string]string{"THUMBS_UP": " 👍", "THUMBS_DOWN": " 👎", "LAUGH": " 😄", "HOORAY": " 🎉",
+	"CONFUSED": " 😕", "HEART": " ❤️", "ROCKET": " 🚀", "EYES": " 👀"}
 
 func since(it *Item) time.Time {
 	if it.Last != nil {
@@ -252,6 +295,7 @@ func finished(it *Item) bool {
 // branch behind its base blocks a merge just as surely as a change request.
 func classifyMyPR(it *Item, login string) {
 	if finished(it) {
+		lateWord(it, login)
 		return
 	}
 	prFacts(it)
@@ -331,7 +375,7 @@ func classifyMyPR(it *Item, login string) {
 	case len(it.Requested) > 0:
 		it.Move, it.Status = MoveThem, "Review requested from "+names(it.Requested)
 	case it.Last != nil:
-		it.Move, it.Status = MoveThem, "You replied; waiting for a response"
+		answered(it, login, "You replied; waiting for a response")
 	default:
 		it.Move, it.Status = MoveThem, "Waiting for a first review"
 		it.Since = it.CreatedAt
@@ -364,7 +408,7 @@ func classifyMyIssue(it *Item, login string) {
 	case it.Role == RoleAuthor && waitingOnYouLabel(it) != "":
 		it.Move, it.Level, it.Status = MoveYou, "caution", "Labelled "+quote(waitingOnYouLabel(it))+": the maintainers are waiting on you"
 	case otherSpoke(it, login, nil) && it.Role != RoleInvolved:
-		it.Move, it.Level, it.Status = MoveYou, "caution", at(it.Last.Author)+" replied"
+		it.Move, it.Level, it.Status = MoveYou, "caution", at(it.Last.Author)+" "+replied(it.Last, "replied")
 	case otherSpoke(it, login, nil) && mentions(it.Last.Body, login):
 		it.Move, it.Level, it.Status = MoveYou, "caution", at(it.Last.Author)+" mentioned you"
 	case otherSpoke(it, login, nil):
@@ -376,7 +420,7 @@ func classifyMyIssue(it *Item, login string) {
 		it.Move, it.Status = MoveThem, "No replies yet"
 		it.Since = it.CreatedAt
 	default:
-		it.Move, it.Status = MoveThem, "You replied; waiting for a response"
+		answered(it, login, "You replied; waiting for a response")
 	}
 	if it.Role == RoleAssigned && it.Move == MoveYou && it.Status != "Assigned to you" {
 		it.Notes = append(it.Notes, "Assigned to you")
@@ -430,13 +474,27 @@ func classifyIncomingIssue(it *Item, login string) {
 		it.Move, it.Level, it.Status = MoveYou, "caution", "New from "+at(it.Author)+"; no reply yet"
 		it.Since = it.CreatedAt
 	case otherSpoke(it, login, nil):
-		it.Move, it.Level, it.Status = MoveYou, "caution", at(it.Last.Author)+" commented"
+		it.Move, it.Level, it.Status = MoveYou, "caution", at(it.Last.Author)+" "+replied(it.Last, "commented")
 	default:
-		it.Move, it.Status = MoveThem, "You replied; waiting on "+at(it.Author)
+		answered(it, login, "You replied; waiting on "+at(it.Author))
 	}
 }
 
+// replied is what someone did, in the given word unless it was an edit.
+func replied(a *Activity, word string) string {
+	if a.Edited() {
+		return verb(a)
+	}
+	return word
+}
+
 func verb(a *Activity) string {
+	if a.Edited() {
+		if a.Review != "" {
+			return "edited a review"
+		}
+		return "edited a comment"
+	}
 	switch a.Review {
 	case "APPROVED":
 		return "approved"
