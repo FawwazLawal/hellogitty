@@ -57,6 +57,7 @@ type workView struct {
 	Login      string
 	Scope      string
 	FetchedAgo string
+	FetchedAt  time.Time
 	Cost       int
 	Remaining  int
 	You        []workRow
@@ -87,7 +88,7 @@ func buildWork(b *work.Board, errText string, partial bool, now time.Time) workV
 		return v
 	}
 	v.Known, v.Login, v.Scope = true, b.Login, b.Scope
-	v.FetchedAgo = ago(now, b.FetchedAt)
+	v.FetchedAgo, v.FetchedAt = ago(now, b.FetchedAt), b.FetchedAt
 	v.Cost, v.Remaining = b.Cost, b.Remaining
 	for _, it := range b.Sent {
 		r := toRow(it, b.Login, now)

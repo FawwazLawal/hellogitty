@@ -158,13 +158,17 @@ type Work struct {
 	// refresh failed halfway and the list is new but incomplete. The two are
 	// different and the panel should say so differently — "not fetched yet" is
 	// not "here is some of it".
-	Known   bool       `json:"known"`
-	Partial bool       `json:"partial"`
-	Login   string     `json:"login"`
-	NeedYou int        `json:"needYou"`
-	Total   int        `json:"total"`
-	Items   []WorkItem `json:"items"`
-	Error   string     `json:"error,omitempty"`
+	Known   bool `json:"known"`
+	Partial bool `json:"partial"`
+	// RefreshedAt is when the list was fetched, in RFC 3339 and UTC. It is left
+	// out when no time is known, so the page says nothing rather than a guess.
+	// It is not the dashboard's generatedAt: your work has a loop of its own.
+	RefreshedAt string     `json:"refreshedAt,omitempty"`
+	Login       string     `json:"login"`
+	NeedYou     int        `json:"needYou"`
+	Total       int        `json:"total"`
+	Items       []WorkItem `json:"items"`
+	Error       string     `json:"error,omitempty"`
 }
 
 // Conversations counts threads joined but not opened by the owner.
@@ -316,6 +320,9 @@ func (h *Handler) serveDashboardAPI(w http.ResponseWriter, r *http.Request) {
 		Items:   []WorkItem{},
 		Error:   p.Work.Err,
 	}
+	if at := p.Work.FetchedAt; !at.IsZero() {
+		doc.Work.RefreshedAt = at.UTC().Format(time.RFC3339)
+	}
 	appendWork := func(rows []workRow, yourMove bool) {
 		for _, w := range rows {
 			doc.Work.Items = append(doc.Work.Items, WorkItem{
@@ -438,8 +445,10 @@ func (h *Handler) serveSessionAPI(w http.ResponseWriter, r *http.Request) {
 // The config paths are shown so you can see where the service is reading and
 // writing. They are paths, not contents: nothing here opens a file.
 type SettingsAPI struct {
-	Version  string `json:"version"`
-	Codename string `json:"codename"`
+	// Version is the running build's label, with its codename when it has one.
+	Version string `json:"version"`
+	// Baby says that the codename in Version has not graduated yet.
+	Baby bool `json:"baby"`
 
 	Config struct {
 		Listen    string `json:"listen"`
@@ -551,7 +560,7 @@ func (h *Handler) serveSettingsAPI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var doc SettingsAPI
-	doc.Version = p.Version
+	doc.Version, doc.Baby = p.Version, p.Baby
 	doc.Config.Listen = p.ConfigListen
 	doc.Config.Database = p.ConfigDatabase
 	doc.Config.Snapshot = p.ConfigSnapshot
