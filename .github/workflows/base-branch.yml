@@ -1,0 +1,33 @@
+name: Base branch
+
+# A pull request based on another feature branch is closed by GitHub when that
+# branch is merged and deleted, and it can't be reopened. Its commits survive;
+# its review doesn't. So a pull request must target dev, or main for a release.
+#
+# "edited" is in the list because the base can be changed after opening.
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions: {}
+
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The pull request must target dev or main
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          case "$BASE" in
+            dev|main) echo "The base is $BASE."; exit 0 ;;
+          esac
+          echo "::error::This pull request targets '$BASE'. Change its base to dev."
+          echo
+          echo "When '$BASE' is merged and deleted, GitHub closes this pull request,"
+          echo "and it can't be reopened."
+          echo
+          echo "To change the base: Edit, next to the title, then pick dev."
+          echo "If you need another pull request's changes, wait for it to merge,"
+          echo "or merge dev into your branch once it has."
+          exit 1
