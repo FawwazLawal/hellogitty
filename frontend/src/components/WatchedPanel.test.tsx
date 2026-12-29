@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { WatchedPanel } from './WatchedPanel'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import type { WatchItemFromApi } from '../data/dashboard'
@@ -31,7 +32,7 @@ describe('WatchedPanel', () => {
       },
     ]
     renderInTheme(<WatchedPanel rows={rows} />)
-    expect(screen.getByText('acme/rocket#123')).toBeDefined()
+    expect(screen.getByTitle('acme/rocket#123').textContent).toBe('acme/rocket#123')
     expect(screen.getByText(/engine sputters/)).toBeDefined()
     // The badge element carries the server's raw status word on a data
     // attribute, so a theme can style per state without the component
@@ -101,7 +102,50 @@ describe('WatchedPanel', () => {
       },
     ]
     renderInTheme(<WatchedPanel rows={rows} />)
-    expect(screen.getByText('elsewhere/thing#42')).toBeDefined()
+    expect(screen.getByTitle('elsewhere/thing#42').textContent).toBe('elsewhere/thing#42')
     expect(screen.getByText('remote issue')).toBeDefined()
+  })
+})
+
+describe('WatchedPanel, the eye', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const item = (number: number): WatchItemFromApi => ({ repo: 'Acme/Rocket', number, title: `issue ${number}`, url: '#', status: 'OPEN', claimDetail: '', outside: false, seen: false, changedAt: '' })
+  const ui = (rows: WatchItemFromApi[], onToggled: (k: string, on: boolean) => void) =>
+    <QueryClientProvider client={client}><ThemeProvider><WatchedPanel rows={rows} watch={{ token: 't', onToggled }} /></ThemeProvider></QueryClientProvider>
+  const client = new QueryClient()
+  const settled = (eye: HTMLElement) => waitFor(() => expect(eye.getAttribute('aria-disabled')).toBeNull())
+
+  it('stops watching from here; until the row leaves, its eye says so and can be pressed again', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => ({ status: 200, json: async () => ({ on: JSON.parse(String(init.body)).on }) })))
+    const told: unknown[] = []
+    const rows = [item(1), item(2)]
+    const { rerender } = render(ui(rows, (...a) => told.push(a)))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop watching acme/rocket#1' }))
+    const back = await screen.findByRole('button', { name: 'Watch acme/rocket#1' })
+    expect(back.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Stop watching acme/rocket#2' })).toBeDefined()
+    await settled(back)
+    fireEvent.click(back)
+    await screen.findByRole('button', { name: 'Stop watching acme/rocket#1' })
+    expect(told).toEqual([['acme/rocket#1', false], ['acme/rocket#1', true]])
+
+    // Stopped again, and the server's next list is without it: the keyboard stays in the panel.
+    const eye = screen.getByRole('button', { name: 'Stop watching acme/rocket#1' })
+    await settled(eye)
+    eye.focus()
+    fireEvent.click(eye)
+    const gone = await screen.findByRole('button', { name: 'Watch acme/rocket#1' })
+    await settled(gone)
+    expect(document.activeElement).toBe(gone)
+    rerender(ui([rows[1]], (...a) => told.push(a)))
+    expect(screen.queryByText('issue 1')).toBeNull()
+    expect(document.activeElement?.contains(screen.getByText('issue 2'))).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('a refresh nobody pressed for never takes the keyboard', () => {
+    const { rerender } = render(ui([item(1), item(2)], () => {}))
+    rerender(ui([item(2)], () => {}))
+    expect(document.activeElement).toBe(document.body)
   })
 })

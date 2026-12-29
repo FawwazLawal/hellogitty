@@ -28,13 +28,13 @@ func checkError(raw string) string {
 		why = "GitHub took too long to answer"
 	case strings.Contains(low, "rate limit"):
 		why = "the hourly GitHub budget ran out"
-	case strings.Contains(low, "status 401"), strings.Contains(low, "bad credentials"):
+	case answered(low, "401"), strings.Contains(low, "bad credentials"):
 		why = "GitHub refused the token (expired or revoked?)"
-	case strings.Contains(low, "status 403"):
+	case answered(low, "403"):
 		why = "GitHub refused access with this token"
-	case strings.Contains(low, "status 404"), strings.Contains(low, "not found"):
+	case answered(low, "404"), strings.Contains(low, "not found"):
 		why = "GitHub can't find it (renamed, deleted, or private?)"
-	case strings.Contains(low, "status 5"):
+	case answered(low, "5"):
 		why = "GitHub had a server error"
 	case strings.Contains(low, "no such host"), strings.Contains(low, "connection refused"), strings.Contains(low, "network is unreachable"):
 		why = "couldn't reach GitHub (offline?)"
@@ -47,9 +47,11 @@ func checkError(raw string) string {
 	return why + "."
 }
 
-// failedLine is one entry in the Check failed cell's explanation.
-func failedLine(name, raw string) string {
-	return name + ": " + checkError(raw)
+// answered reports whether low, an error's text in lower case, says that the server answered with
+// a status that starts with code: "github: 403 from <address>", as the client words it, or
+// "status 403".
+func answered(low, code string) bool {
+	return strings.Contains(low, "github: "+code) || strings.Contains(low, "status "+code)
 }
 
 // FriendlyErr holds a user-facing error broken into a short explanation and the raw detail.
@@ -91,7 +93,7 @@ func friendlyError(raw string) FriendlyErr {
 			summary: "GitHub is temporarily unavailable — your data will load on the next refresh.",
 			detail:  label,
 		}
-	case strings.Contains(low, "status 500"), strings.Contains(low, "500 internal"):
+	case answered(low, "500"), strings.Contains(low, "500 internal"):
 		m = match{
 			summary: "GitHub had an internal error — this usually resolves on its own within a few minutes.",
 			detail:  "500 Internal Server Error",
@@ -106,17 +108,17 @@ func friendlyError(raw string) FriendlyErr {
 			summary: "GitHub's hourly API budget has run out. HelloGitty will resume when the limit resets (usually within the hour).",
 			detail:  "rate limit exceeded",
 		}
-	case strings.Contains(low, "status 401"), strings.Contains(low, "bad credentials"):
+	case answered(low, "401"), strings.Contains(low, "bad credentials"):
 		m = match{
 			summary: "GitHub refused the token — it may have expired or been revoked. Try signing in again or refreshing your token.",
 			detail:  "401 Unauthorized",
 		}
-	case strings.Contains(low, "status 403"):
+	case answered(low, "403"):
 		m = match{
 			summary: "GitHub refused access with this token. Check that the token has the required scopes.",
 			detail:  "403 Forbidden",
 		}
-	case strings.Contains(low, "status 404"), strings.Contains(low, "not found"):
+	case answered(low, "404"), strings.Contains(low, "not found"):
 		m = match{
 			summary: "GitHub can't find the resource — it may have been renamed, deleted, or made private.",
 			detail:  "404 Not Found",

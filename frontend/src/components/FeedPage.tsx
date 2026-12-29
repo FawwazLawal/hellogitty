@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
-import { useFeed, useAck, type FeedRow as FeedRowData, type FeedDoc } from '../data/feed'
+import { useFeed, useAck, type FeedRow as FeedRowData } from '../data/feed'
+import { useApplyWatch } from '../data/watch'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useSession } from '../data/settings'
 import { stepFresh } from '../lib/freshRows'
 import { humanTime } from '../lib/humanTime'
-import { WatchEyeButton, WatchStatusBanner } from './WatchEyeButton'
+import { WatchEyeButton } from './WatchEyeButton'
 
 /**
  * The live activity feed.
@@ -19,8 +19,7 @@ import { WatchEyeButton, WatchStatusBanner } from './WatchEyeButton'
  *
  * - **Per-row eye control.** Issues, new-issue rows and watch/overlap rows
  *   get a `<WatchEyeButton />`, backed by the already-existing `/watch`
- *   endpoint. The feed is the first page to use the button; the list
- *   pages (#292) will lift the same component.
+ *   endpoint, as the issue lists do.
  *
  * - **Ack confirmation.** After acknowledging, a short string summarises
  *   the per-id results: "N also marked read on GitHub; M kept here only;
@@ -70,7 +69,7 @@ export function FeedPage() {
   usePageTitle('HelloGitty live')
   const q = useFeed()
   const session = useSession()
-  const qc = useQueryClient()
+  const applyWatch = useApplyWatch()
   // Lazy init for the filter: read localStorage once at mount. Updates
   // write through on every change via the effect below.
   const [filter, setFilter] = useState<Filter>(readStoredFilter)
@@ -145,23 +144,8 @@ export function FeedPage() {
   const token = session.data?.token
   const canWatch = !!d?.canWatch
 
-  // Flip one row's `watched` optimistically in the feed cache when the
-  // eye toggles. The feed refetches every 20s anyway, so this is only
-  // the in-between-ticks correctness; without it the eye snaps back on
-  // the next re-render.
-  const onEyeToggled = (issueKey: string, next: boolean) => {
-    qc.setQueryData<FeedDoc>(['feed'], (prev) => {
-      if (!prev) return prev
-      return {
-        ...prev,
-        rows: prev.rows.map((r) => (r.key === issueKey ? { ...r, watched: next } : r)),
-      }
-    })
-  }
-
   return (
     <main id="main" tabIndex={-1} className="mx-auto min-w-0 max-w-[720px] px-4 pb-24 pt-4">
-      <WatchStatusBanner />
       <header className="mb-3">
         <h1 className="text-[17px] font-bold" style={{ color: 'var(--hg-text)' }}>
           HelloGitty live
@@ -290,7 +274,7 @@ export function FeedPage() {
                 canWatch={canWatch}
                 token={token}
                 onAck={() => ack.mutate([r.id])}
-                onEyeToggled={(next) => r.key && onEyeToggled(r.key, next)}
+                onEyeToggled={(next) => r.key && applyWatch(r.key, next)}
                 busy={ack.isPending}
               />
             ))}

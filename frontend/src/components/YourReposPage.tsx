@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import {
   Boxes,
   AlertTriangle,
@@ -13,6 +14,8 @@ import {
   ArrowDown,
 } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The "Your repositories" page.
@@ -235,11 +238,14 @@ const SORTS: { id: SortKey; label: string }[] = [
 
 export function YourReposPage() {
   usePageTitle('Your repositories · HelloGitty')
+  const searchBox = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchBox)
   const q = useYourRepos()
-  const [kind, setKind] = useState<Kind>('all')
-  const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<SortKey>('status')
-  const [sortAsc, setSortAsc] = useState(true)
+  const [kind, setKind] = useAddressState<Kind>('kind', 'all', KINDS.map((k) => k.id))
+  const [search, setSearch] = useAddressState<string>('q', '')
+  const [sortKey, setSortKey] = useAddressState<SortKey>('sort', 'status', SORTS.map((s) => s.id))
+  const [sortDir, setSortDir] = useAddressState<'asc' | 'desc'>('dir', 'asc', ['asc', 'desc'])
+  const sortAsc = sortDir === 'asc'
 
   const d = q.data
 
@@ -356,16 +362,18 @@ export function YourReposPage() {
 
       <Panel>
         <PanelHeader icon={<Boxes size={14} aria-hidden="true" />} title="Your work in your repos">
-          <label className="flex items-center">
+          <label className="relative flex items-center">
             <span className="sr-only">Search your repositories</span>
             <input
+              ref={searchBox}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search"
-              className="w-[180px] border px-2.5 py-1 text-[11.5px]"
+              className="w-[180px] border pl-2.5 pr-8 py-1 text-[11.5px]"
               style={{ background: 'var(--hg-surface-sunken)', borderColor: 'var(--hg-line)', color: 'var(--hg-text)' }}
             />
+            <SlashHint />
           </label>
         </PanelHeader>
 
@@ -411,10 +419,10 @@ export function YourReposPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  if (active) setSortAsc((v) => !v)
+                  if (active) setSortDir(sortAsc ? 'desc' : 'asc')
                   else {
                     setSortKey(s.id)
-                    setSortAsc(true)
+                    setSortDir('asc')
                   }
                 }}
                 className="flex items-center gap-1 border px-2 py-0.5 text-[11px] transition-colors"

@@ -9,7 +9,7 @@ import { WatchedPanel } from './components/WatchedPanel'
 import { RecentIssuesPanel } from './components/RecentIssuesPanel'
 import { FeedPanel } from './components/FeedPanel'
 import { YourReposPanel } from './components/YourReposPanel'
-import { useSettings } from './data/settings'
+import { useSession, useSettings } from './data/settings'
 import { useSecurity } from './data/security'
 import { useRecentIssues } from './data/recentIssues'
 import { useFeed } from './data/feed'
@@ -25,6 +25,10 @@ import { usePageTitle } from './hooks/usePageTitle'
 import { useLayout } from './layout/useLayout'
 import { useShortcuts } from './layout/useShortcuts'
 import { PanelSlot } from './layout/PanelSlot'
+import { FoldAllButton } from './layout/FoldAllButton'
+import { useHelpShortcut } from './lib/shortcuts'
+import { WatchStatusBanner } from './components/WatchEyeButton'
+import { useApplyWatch, type WatchControl } from './data/watch'
 import type { PanelId } from './layout/schema'
 
 /*
@@ -319,6 +323,10 @@ export default function App() {
   const security = useSecurity()
   const recentIssues = useRecentIssues()
   const feed = useFeed()
+  const session = useSession()
+  const applyWatch = useApplyWatch()
+  // The eye on the dashboard's issue lists, where this build can watch.
+  const watch: WatchControl | undefined = recentIssues.data?.canWatch ? { token: session.data?.token, onToggled: applyWatch } : undefined
 
   /*
     The panel-layout engine. `useLayout` reads storage on mount
@@ -333,7 +341,9 @@ export default function App() {
     configDefault: settings.data?.config.layoutDefault ?? null,
     search: typeof location !== 'undefined' ? location.search : '',
   })
-  useShortcuts({ state: layout.state, dispatch: layout.dispatch })
+  // Only where the panels are: on any other page, c would collapse a dashboard nobody is looking at, and save it so.
+  useShortcuts({ state: layout.state, dispatch: layout.dispatch, target: view === 'dashboard' ? undefined : null })
+  useHelpShortcut()
   const [layoutOpen, setLayoutOpen] = useState(false)
 
   const liveTiles = dashboard.isSuccess ? dashboard.data?.kpis : undefined
@@ -403,6 +413,7 @@ export default function App() {
 
       <Masthead data={DASHBOARD} />
       <NavTabs pathname={pathname} />
+      <WatchStatusBanner />
 
       {view === 'settings' && <Lazy><SettingsPage /></Lazy>}
       {view === 'pipeline' && <Lazy><PipelinePage /></Lazy>}
@@ -431,6 +442,7 @@ export default function App() {
         </div>
 
         <div className="mt-2 flex items-center justify-end gap-2">
+          <FoldAllButton state={layout.state} dispatch={layout.dispatch} />
           <button
             type="button"
             onClick={() => setLayoutOpen(true)}
@@ -461,8 +473,8 @@ export default function App() {
             'your-repos': answered ? <YourReposPanel work={dashboard.data.work} /> : null,
             tracked: <TrackedRepos repos={repos} totals={repoTotals} />,
             feed: feed.data ? <FeedPanel rows={feed.data.rows} known={feed.data.known} /> : null,
-            watched: answered ? <WatchedPanel rows={dashboard.data.watched} /> : null,
-            issues: recentIssues.data ? <RecentIssuesPanel rows={recentIssues.data.issues} total={recentIssues.data.total} /> : null,
+            watched: answered ? <WatchedPanel rows={dashboard.data.watched} watch={watch} /> : null,
+            issues: recentIssues.data ? <RecentIssuesPanel rows={recentIssues.data.issues} total={recentIssues.data.total} watch={watch} /> : null,
             security: security.data ? <SecurityPanel data={security.data} /> : null,
             pipeline: <PipelinePanel pipeline={pipeline} />,
             checks: settings.data ? <ChecksPanel data={settings.data} /> : null,
@@ -513,6 +525,7 @@ export default function App() {
               onClose={() => setLayoutOpen(false)}
               state={layout.state}
               dispatch={layout.dispatch}
+              panelNames={PANEL_NAMES}
             />
           </Suspense>
         )}

@@ -114,6 +114,7 @@ export function WatchEyeButton({
   const onClick = (e: MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    if (toggle.isPending) return
     toggle.mutate(!watched)
   }
 
@@ -134,7 +135,9 @@ export function WatchEyeButton({
     <button
       type="button"
       onClick={onClick}
-      disabled={toggle.isPending || !token}
+      disabled={!token}
+      // Not `disabled` while the request is out: a browser takes the focus off a disabled button, and the keyboard would lose its place in the list on every press.
+      aria-disabled={toggle.isPending || undefined}
       aria-pressed={watched}
       aria-label={label}
       title={title}
@@ -157,11 +160,8 @@ export function WatchEyeButton({
 /**
  * Page-level status banner the WatchEyeButton events feed into.
  *
- * One banner per page; mount this once near the top of a page that
- * uses `<WatchEyeButton />` and the component takes care of the rest.
- * Multiple mounts on one page are harmless — each renders its own
- * banner, and whichever is the latest to receive the event is the
- * visible one. In practice there is only ever one page in view.
+ * Mounted once, in the app's shell, so every page with an eye has it and a
+ * press is announced once.
  *
  * Rendering it in React (rather than the templated page's direct
  * `document.body.appendChild`) keeps the banner inside the component

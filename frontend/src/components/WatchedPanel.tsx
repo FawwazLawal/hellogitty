@@ -1,6 +1,10 @@
+import { useEffect, useRef, useState } from 'react'
 import { Eye, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import type { WatchItemFromApi } from '../data/dashboard'
+import type { WatchControl } from '../data/watch'
+import { WatchEyeButton } from './WatchEyeButton'
+import { IssueRef } from './IssueRef'
 
 /**
  * Watched issues — the rows the owner has flagged with the eye, plus ones
@@ -24,7 +28,23 @@ import type { WatchItemFromApi } from '../data/dashboard'
  * also quiet, same rule as the templated page.
  */
 
-export function WatchedPanel({ rows }: { rows: WatchItemFromApi[] }) {
+export function WatchedPanel({ rows, watch }: { rows: WatchItemFromApi[]; watch?: WatchControl }) {
+  // Stopped here a moment ago. The row leaves with the next list from the
+  // server; until then its eye says so, and a second press watches it again.
+  const [stopped, setStopped] = useState<ReadonlySet<string>>(new Set())
+  const list = useRef<HTMLDivElement>(null)
+  const pressed = useRef(false)
+  useEffect(() => {
+    setStopped(new Set())
+    // The row took the pressed eye with it: keep the keyboard in this panel, not at the top of the page.
+    if (pressed.current && document.activeElement === document.body) list.current?.focus({ preventScroll: true })
+    pressed.current = false
+  }, [rows])
+  const toggled = (key: string, on: boolean) => {
+    pressed.current = true
+    setStopped((s) => { const next = new Set(s); if (on) next.delete(key); else next.add(key); return next })
+    watch?.onToggled(key, on)
+  }
   return (
     <Panel>
       <PanelHeader icon={<Eye size={14} aria-hidden="true" />} title="Watched issues">
@@ -32,7 +52,7 @@ export function WatchedPanel({ rows }: { rows: WatchItemFromApi[] }) {
           {rows.length} watched
         </span>
       </PanelHeader>
-      <div className="px-4 py-3">
+      <div className="px-4 py-3" ref={list} tabIndex={-1} style={{ outlineOffset: '-2px' }}>
         {rows.length === 0 ? (
           <p className="text-[12px] leading-relaxed" style={{ color: 'var(--hg-text-muted)' }}>
             <span style={{ color: 'var(--hg-text)', fontWeight: 600 }}>Nothing watched. </span>
@@ -70,12 +90,13 @@ export function WatchedPanel({ rows }: { rows: WatchItemFromApi[] }) {
                     style={{ color: 'inherit' }}
                     title={w.title}
                   >
-                    <span className="shrink-0" style={{ color: 'var(--hg-text-muted)' }}>
-                      {w.repo}#{w.number}
-                    </span>
+                    <IssueRef repo={w.repo} number={w.number} />
                     <span className="truncate">{w.title}</span>
                     <ExternalLink size={10} aria-hidden="true" className="mt-0.5 shrink-0" />
                   </a>
+                  {watch && (
+                    <WatchEyeButton issueKey={keyOf(w)} watched={!stopped.has(keyOf(w))} token={watch.token} onToggled={(on) => toggled(keyOf(w), on)} className="-my-0.5" />
+                  )}
                 </div>
                 {(w.claimDetail || w.changedAt) && (
                   <div
@@ -94,6 +115,11 @@ export function WatchedPanel({ rows }: { rows: WatchItemFromApi[] }) {
       </div>
     </Panel>
   )
+}
+
+/** The server's own key for an issue: the repository in lower case (attention.go, rowKey). */
+function keyOf(w: { repo: string; number: number }): string {
+  return `${w.repo.toLowerCase()}#${w.number}`
 }
 
 function WatchStatusBadge({ status, seen }: { status: string; seen: boolean }) {

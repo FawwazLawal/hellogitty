@@ -65,13 +65,13 @@ test.describe('/ + /settings — clock controls', () => {
 
   test('toggling 24h → 12h on /settings flips the masthead in the same tab', async ({ page }) => {
     await preset(page, { format: '24h', seconds: true, date: true })
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.goto('/settings#clock', { waitUntil: 'networkidle' })
 
     // Baseline: 24h shows no AM/PM in the masthead clock.
     const before = await clockText(page)
     expect(before).not.toMatch(/\b(AM|PM)\b/)
 
-    await page.getByRole('button', { name: '12-hour' }).click()
+    await page.getByRole('radio', { name: '12-hour' }).click()
 
     // The storage-event + CHANGE_EVENT path is synchronous, but the clock also
     // depends on React's re-render — poll briefly to avoid flakiness.
@@ -82,7 +82,7 @@ test.describe('/ + /settings — clock controls', () => {
 
   test('toggling seconds OFF removes the :SS digits from the masthead clock', async ({ page }) => {
     await preset(page, { format: '24h', seconds: true, date: true })
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.goto('/settings#clock', { waitUntil: 'networkidle' })
 
     // Baseline — HH:MM:SS.
     await expect
@@ -90,8 +90,7 @@ test.describe('/ + /settings — clock controls', () => {
       .toBe(true)
 
     // Click the Off button in the "Show seconds" row.
-    const secondsRow = page.locator('div', { hasText: /^Show seconds/ }).first()
-    await secondsRow.getByRole('button', { name: 'Off' }).click()
+    await page.getByRole('radiogroup', { name: 'Show seconds' }).getByRole('radio', { name: 'Off' }).click()
 
     // Wait for the SS to disappear, which proves BOTH the preference wrote and
     // the Masthead subscribed to it.
@@ -101,7 +100,7 @@ test.describe('/ + /settings — clock controls', () => {
   test('/settings fits 390px with the Clock panel added', async ({ page, viewport }, info) => {
     await preset(page, { format: '24h', seconds: true, date: true })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.goto('/settings#clock', { waitUntil: 'networkidle' })
     await expectNoHorizontalOverflow(page, 390)
     await page.setViewportSize(viewport ?? { width: 1400, height: 1000 })
     void info

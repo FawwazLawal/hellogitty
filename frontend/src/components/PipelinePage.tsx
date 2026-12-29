@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import { GitPullRequest, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
+import { PART_IDS, STATES, countPart, listed, type Part, type State } from '../lib/pipelineRows'
 
 /**
  * The PR Pipeline page.
@@ -100,7 +102,20 @@ function usePipeline() {
   })
 }
 
-type Filter = 'all' | 'pending' | 'approved' | 'draft'
+const STATE_LABELS: Record<State, string> = { open: 'Open', all: 'All', merged: 'Merged', closed: 'Closed' }
+
+/** What an open one waits on: the action, and in the tip, whose it is. */
+const WAITING: { id: Part; label: string; title: string }[] = [
+  { id: 'changes', label: 'Changes requested', title: "You, to address a reviewer's requested changes" },
+  { id: 'checks', label: 'Checks failing', title: 'You, to fix a failing check' },
+  { id: 'conflicts', label: 'Conflicts', title: 'You, to resolve a merge conflict' },
+  { id: 'review', label: 'Review requested', title: 'A requested reviewer still has to look' },
+]
+const PROGRESS: { id: Part; label: string; title: string }[] = [
+  { id: 'pending', label: 'Pending', title: 'Threads to answer, changes requested or checks failing' },
+  { id: 'approved', label: 'Approved', title: 'Open and approved — ready to merge' },
+  { id: 'draft', label: 'Draft', title: 'Open drafts, not yet ready for review' },
+]
 
 /** One lifetime total. Deliberately plainer than a filter chip — it is not clickable. */
 function Total({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
@@ -132,29 +147,23 @@ function ageFrom(iso: string, now: number): string {
 export function PipelinePage() {
   usePageTitle('PR Pipeline · HelloGitty')
   const q = usePipeline()
-  const [filter, setFilter] = useState<Filter>('all')
-  const [repo, setRepo] = useState<string>('')
+  const [state, setState] = useAddressState<State>('state', 'open', STATES)
+  const [part, setPart] = useAddressState<Part | ''>('show', '', PART_IDS)
+  const [dir, setDir] = useAddressState<'asc' | 'desc'>('dir', 'desc', ['asc', 'desc'])
+  const [asked, setRepo] = useAddressState<string>('repo', '')
 
   const d = q.data
+  // A repository that is not on the board, from an old link, filters nothing.
+  const repo = d?.repos.includes(asked) ? asked : ''
   // One timestamp for the whole render, so two rows cannot disagree about now.
   const now = useMemo(() => Date.now(), [d])
+  const rows = useMemo(() => (d ? listed(d.pullRequests, { state, part, repo, dir }) : []), [d, state, part, repo, dir])
 
-  const rows = useMemo(() => {
-    if (!d) return []
-    return d.pullRequests.filter((pr) => {
-      if (repo && pr.repo !== repo) return false
-      switch (filter) {
-        case 'pending':
-          return pr.pending
-        case 'approved':
-          return pr.approved
-        case 'draft':
-          return pr.draft
-        default:
-          return true
-      }
-    })
-  }, [d, filter, repo])
+  // A part is of the open ones: choosing one shows Open, and choosing a state lets go of it. A second press lets go of it too.
+  const choosePart = (next: Part) => { setState('open'); setPart(part === next ? '' : next) }
+  const chooseState = (next: State) => { setState(next); setPart('') }
+  const count = (id: Part) => (d ? countPart(d.pullRequests, id) : undefined)
+  const totals: Record<State, number | undefined> = { open: d?.openNow.open, all: d?.pullRequests.length, merged: d?.lifetime.merged, closed: d?.lifetime.closed }
 
   return (
     <main className="min-w-0 overflow-x-hidden px-4 pb-24 pt-4">
@@ -189,66 +198,55 @@ export function PipelinePage() {
 
         {d?.hasPipeline && <StagesPanel stages={d.stages} />}
 
+        {/*
+          THE PARTS ARE FILTERS, NOT TOTALS. Each narrows the table below,
+          which is what makes "a part of Open" legible: you can see the list
+          get shorter. Rendered as headline figures beside Open — which is
+          what the page used to do — they read as siblings that ought to sum,
+          and they never will, because one pull request can be open and
+          pending and conflicted at once.
+        */}
+        <Panel>
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-[30px] font-bold tabular-nums leading-none" style={{ color: 'var(--hg-accent)' }}>{d?.openNow.open ?? '—'}</span>
+              <div>
+                <h2 className="text-[13px] font-semibold" style={{ color: 'var(--hg-text)' }}>Open now</h2>
+                <p className="text-[11px]" style={{ color: 'var(--hg-text-muted)' }}>Your pull requests still in flight</p>
+              </div>
+            </div>
+            <div role="group" aria-labelledby="pipeline-waiting" className="flex flex-wrap items-center gap-2">
+              <span id="pipeline-waiting" className="text-[11px]" style={{ color: 'var(--hg-text-muted)' }}>Of those, waiting on</span>
+              {WAITING.map((f) => <FilterButton key={f.id} label={f.label} title={f.title} count={count(f.id)} active={part === f.id} onPress={() => choosePart(f.id)} />)}
+            </div>
+          </div>
+        </Panel>
+
         <Panel>
           <PanelHeader
             icon={<GitPullRequest size={14} aria-hidden="true" />}
-            title="Open now"
+            title="Pull requests"
           >
             <span className="text-[11px]" style={{ color: 'var(--hg-text-muted)' }}>
-              {rows.length === (d?.pullRequests.length ?? 0)
-                ? `${rows.length} shown`
-                : `${rows.length} of ${d?.pullRequests.length ?? 0} shown`}
+              {d ? `${rows.length} of ${d.pullRequests.length} shown` : '—'}
             </span>
           </PanelHeader>
 
-          {/*
-            THE SUBSETS ARE FILTERS, NOT TOTALS. Each narrows the table below,
-            which is what makes "a subset of Open" legible: you can see the list
-            get shorter. Rendered as headline figures beside Open — which is
-            what the page used to do — they read as siblings that ought to sum,
-            and they never will, because one pull request can be open and
-            pending and conflicted at once.
-          */}
-          <div
-            role="group"
-            aria-label="Filter open pull requests"
-            className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5"
-            style={{ borderColor: 'var(--hg-line)' }}
-          >
-            {([
-              { id: 'all', label: 'All open', count: d?.openNow.open, title: 'Every open pull request' },
-              { id: 'pending', label: 'Pending', count: d?.openNow.pending, title: 'Threads to answer, changes requested or checks failing' },
-              { id: 'approved', label: 'Approved', count: d?.openNow.approved, title: 'Open and approved — ready to merge' },
-              { id: 'draft', label: 'Draft', count: d?.openNow.draft, title: 'Open drafts, not yet ready for review' },
-            ] as const).map((f) => {
-              const active = filter === f.id
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={active}
-                  title={f.title}
-                  onClick={() => setFilter(f.id as Filter)}
-                  className="flex items-center gap-1.5 border px-2.5 py-1 text-[11.5px] transition-colors"
-                  style={{
-                    background: active ? 'var(--hg-accent-fill)' : 'var(--hg-surface)',
-                    borderColor: active ? 'var(--hg-accent-fill)' : 'var(--hg-line-strong)',
-                    color: active ? 'var(--hg-accent-ink)' : 'var(--hg-text-muted)',
-                  }}
-                >
-                  {f.label}
-                  <span className="font-mono tabular-nums">{f.count ?? '—'}</span>
-                </button>
-              )
-            })}
+          <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--hg-line)' }}>
+            <div role="group" aria-label="State" className="flex flex-wrap gap-2">
+              {STATES.map((id) => <FilterButton key={id} label={STATE_LABELS[id]} count={totals[id]} active={(part ? 'open' : state) === id} onPress={() => chooseState(id)} />)}
+            </div>
+            <div role="group" aria-label="Of the open ones" className="flex flex-wrap gap-2 sm:border-l sm:pl-2" style={{ borderColor: 'var(--hg-line-strong)' }}>
+              {PROGRESS.map((f) => <FilterButton key={f.id} label={f.label} title={f.title} count={count(f.id)} active={part === f.id} onPress={() => choosePart(f.id)} />)}
+            </div>
 
             {d && d.repos.length > 0 && (
-              <label className="ml-auto flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--hg-text-muted)' }}>
+              <label className="flex min-w-0 max-w-full items-center gap-1.5 text-[11px] sm:ml-auto" style={{ color: 'var(--hg-text-muted)' }}>
                 Repository
                 <select
                   value={repo}
                   onChange={(e) => setRepo(e.target.value)}
-                  className="border px-2 py-1 text-[11.5px]"
+                  className="min-w-0 max-w-full border px-2 py-1 text-[11.5px]"
                   style={{ background: 'var(--hg-surface-sunken)', borderColor: 'var(--hg-line)', color: 'var(--hg-text)' }}
                 >
                   <option value="">All repositories</option>
@@ -267,18 +265,23 @@ export function PipelinePage() {
           {rows.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-[12px]">
-                <caption className="sr-only">Open pull requests, newest activity first</caption>
+                <caption className="sr-only">{`${part ? 'Open' : STATE_LABELS[state]} pull requests, ${dir === 'desc' ? 'newest' : 'oldest'} activity first`}</caption>
                 <thead>
                   <tr style={{ color: 'var(--hg-text-muted)' }}>
                     <th scope="col" className="px-4 py-2 text-left font-medium">Pull request</th>
-                    <th scope="col" className="px-3 py-2 text-left font-medium">State</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Last activity</th>
+                    <th scope="col" className="hidden px-3 py-2 text-left font-medium sm:table-cell">State</th>
+                    <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">Opened</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium" aria-sort={dir === 'desc' ? 'descending' : 'ascending'}>
+                      <button type="button" onClick={() => setDir(dir === 'desc' ? 'asc' : 'desc')} className="whitespace-nowrap font-medium" title={dir === 'desc' ? 'Newest first. Press for oldest first.' : 'Oldest first. Press for newest first.'}>
+                        Last activity <span aria-hidden="true">{dir === 'desc' ? '↓' : '↑'}</span>
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((pr) => (
                     <tr key={`${pr.repo}#${pr.number}`} className="border-t" style={{ borderColor: 'var(--hg-line)' }}>
-                      <th scope="row" className="max-w-0 px-4 py-2 text-left font-normal">
+                      <th scope="row" className="w-full max-w-0 px-4 py-2 text-left font-normal">
                         <a
                           href={pr.url}
                           target="_blank"
@@ -289,21 +292,16 @@ export function PipelinePage() {
                           <span className="truncate">{pr.title}</span>
                           <ExternalLink size={11} aria-hidden="true" className="shrink-0 opacity-50" />
                         </a>
-                        <span className="font-mono text-[11px]" style={{ color: 'var(--hg-text-muted)' }}>
+                        <span className="font-mono text-[11px]" style={{ color: 'var(--hg-text-muted)', overflowWrap: 'anywhere' }}>
                           {pr.repo}#{pr.number}
                         </span>
+                        {/* A narrow window has no room for the column, so the states sit here instead. */}
+                        <StateChips pr={pr} className="mt-1 flex flex-wrap gap-1.5 sm:hidden" />
                       </th>
-                      <td className="px-3 py-2">
-                        {/* Every state carries a word, never a colour alone. */}
-                        <span className="flex flex-wrap gap-1.5">
-                          {pr.draft && <Chip label="Draft" tone="muted" />}
-                          {pr.approved && <Chip label="Approved" tone="success" />}
-                          {pr.checksFailing && <Chip label="Checks failing" tone="danger" />}
-                          {pr.conflict && <Chip label="Conflicts" tone="warning" />}
-                          {pr.unresolvedThreads > 0 && <Chip label={`${pr.unresolvedThreads} thread${pr.unresolvedThreads === 1 ? '' : 's'}`} tone="warning" />}
-                          {pr.requested && <Chip label="Review requested" tone="muted" />}
-                        </span>
+                      <td className="hidden px-3 py-2 sm:table-cell">
+                        <StateChips pr={pr} className="flex w-max max-w-[300px] flex-wrap gap-1.5" />
                       </td>
+                      <td className="hidden whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums sm:table-cell" style={{ color: 'var(--hg-text-muted)' }}>{pr.opened || '—'}</td>
                       <td
                         className="px-3 py-2 text-right font-mono tabular-nums"
                         style={{ color: 'var(--hg-text-muted)' }}
@@ -390,6 +388,42 @@ function StagesPanel({ stages }: { stages: Stage[] }) {
         ))}
       </ul>
     </Panel>
+  )
+}
+
+function FilterButton({ label, count, title, active, onPress }: { label: string; count: number | undefined; title?: string; active: boolean; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      title={title}
+      onClick={onPress}
+      className="flex items-center gap-1.5 border px-2.5 py-1 text-[11.5px] transition-colors"
+      style={{
+        background: active ? 'var(--hg-accent-fill)' : 'var(--hg-surface)',
+        borderColor: active ? 'var(--hg-accent-fill)' : 'var(--hg-line-strong)',
+        color: active ? 'var(--hg-accent-ink)' : 'var(--hg-text-muted)',
+      }}
+    >
+      {label}
+      <span className="font-mono tabular-nums">{count ?? '—'}</span>
+    </button>
+  )
+}
+
+/** Every state carries a word, never a colour alone. */
+function StateChips({ pr, className }: { pr: PullRequest; className: string }) {
+  return (
+    <span className={className}>
+      {pr.state !== 'Open' && <Chip label={pr.state} tone={pr.state === 'Merged' ? 'success' : 'muted'} />}
+      {pr.reviewDecision === 'CHANGES_REQUESTED' && <Chip label="Changes requested" tone="warning" />}
+      {pr.draft && <Chip label="Draft" tone="muted" />}
+      {pr.approved && <Chip label="Approved" tone="success" />}
+      {pr.checksFailing && <Chip label="Checks failing" tone="danger" />}
+      {pr.conflict && <Chip label="Conflicts" tone="warning" />}
+      {pr.unresolvedThreads > 0 && <Chip label={`${pr.unresolvedThreads} thread${pr.unresolvedThreads === 1 ? '' : 's'}`} tone="warning" />}
+      {pr.requested && <Chip label="Review requested" tone="muted" />}
+    </span>
   )
 }
 

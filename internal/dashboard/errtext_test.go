@@ -1,6 +1,26 @@
 package dashboard
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/FawwazLawal/hellogitty/internal/github"
+)
+
+// The answers are worded by the client itself, so a change of its words is noticed here.
+func TestCheckErrorKnowsTheClientsWords(t *testing.T) {
+	for code, want := range map[int]string{
+		401: "GitHub refused the token (expired or revoked?).", 403: "GitHub refused access with this token.",
+		404: "GitHub can't find it (renamed, deleted, or private?).", 500: "GitHub had a server error.", 502: "GitHub had a server error.",
+	} {
+		raw := (&github.StatusError{Code: code, URL: "https://api.github.com/repos/a/b", Body: "x"}).Error()
+		if got := checkError(raw); got != want {
+			t.Errorf("checkError(%q) = %q, want %q", raw, got, want)
+		}
+		if got := friendlyError(raw); got.Detail == raw {
+			t.Errorf("friendlyError(%q) has no words for it", raw)
+		}
+	}
+}
 
 func TestCheckError(t *testing.T) {
 	for raw, want := range map[string]string{

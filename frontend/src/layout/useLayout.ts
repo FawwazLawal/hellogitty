@@ -5,6 +5,7 @@ import {
   readLayout,
   resolveLayout,
   writeLayout,
+  STORAGE_KEYS,
   type LayoutState,
 } from './schema'
 import { reduce, type LayoutAction } from './reducer'
@@ -109,7 +110,9 @@ export function useLayout(opts: UseLayoutOptions): UseLayoutResult {
       // session that writes would overwrite the real dashboard's
       // saved layout and nothing on screen would say so.
       if (isPopup || !storage) return
-      const result = writeLayout(next, storage)
+      // An arrangement made by hand is kept under its own key too, so trying a preset does not lose it (schema.ts, STORAGE_KEYS).
+      const active = writeLayout(next, storage)
+      const result = active.ok && next.preset === 'custom' ? writeLayout(next, storage, STORAGE_KEYS.custom) : active
       if (!result.ok) {
         setWriteError(result.detail)
       } else if (writeError !== undefined) {

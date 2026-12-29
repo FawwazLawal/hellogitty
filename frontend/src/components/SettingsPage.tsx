@@ -6,6 +6,7 @@ import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { useTheme } from '../theme/ThemeProvider'
 import type { Appearance, Pack, PackInfo } from '../theme/ThemeProvider'
 import { useSettings, useSession, useRepoMutation } from '../data/settings'
+import { LayoutPresetSelect, ShortcutsToggle } from './LayoutSettings'
 import {
   CLOCK_STYLES,
   WORLD_ZONES,
@@ -335,6 +336,7 @@ function PaneContainer({ active }: { active: PaneId }) {
 
 function AppearancePane() {
   const { pack, setPack, appearance, setAppearance, packHasAmoled, packs } = useTheme()
+  const settings = useSettings()
   return (
     <>
       <Panel>
@@ -354,6 +356,12 @@ function AppearancePane() {
               ...(packHasAmoled ? [{ value: 'amoled' as Appearance, label: 'AMOLED' }] : []),
             ]}
           />
+        </Row>
+        <Row label="Layout preset" hint="Move, hide and collapse single panels with Layout on the dashboard.">
+          <LayoutPresetSelect configDefault={settings.data?.config.layoutDefault} />
+        </Row>
+        <Row label="Keyboard shortcuts" hint="/ goes to a page's search and ? opens Help. On the dashboard, c and e collapse and expand every panel, and 1 to 9 collapse one.">
+          <ShortcutsToggle />
         </Row>
       </Panel>
 

@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { MessageSquare, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The Conversations page.
@@ -70,8 +73,10 @@ function useConversations() {
   })
 }
 
-type Filter = 'all' | 'you' | 'them'
-type SortKey = 'status' | 'updated' | 'repo'
+const FILTERS = ['all', 'you', 'them'] as const
+type Filter = (typeof FILTERS)[number]
+const SORT_KEYS = ['status', 'updated', 'repo'] as const
+type SortKey = (typeof SORT_KEYS)[number]
 type SortDir = 'asc' | 'desc'
 
 const FIRST_DIR: Record<SortKey, SortDir> = { status: 'asc', updated: 'desc', repo: 'asc' }
@@ -143,12 +148,15 @@ function orderedRows(
 
 export function ConversationsPage() {
   usePageTitle('Conversations · HelloGitty')
+  const searchBox = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchBox)
   const q = useConversations()
   const d = q.data
-  const [filter, setFilter] = useState<Filter>('all')
-  const [search, setSearch] = useState('')
-  const [sortKey, setSortKey] = useState<SortKey>('status')
-  const [sortDir, setSortDir] = useState<SortDir>(FIRST_DIR.status)
+  const [filter, setFilter] = useAddressState<Filter>('show', 'all', FILTERS)
+  const [search, setSearch] = useAddressState<string>('q', '')
+  const [sortKey, setSortKey] = useAddressState<SortKey>('sort', 'status', SORT_KEYS)
+  // Each column has its own usual direction, so the address says one only when it was turned round.
+  const [sortDir, setSortDir] = useAddressState<SortDir>('dir', FIRST_DIR[sortKey], ['asc', 'desc'])
 
   const rows = useMemo(() => {
     if (!d) return []
@@ -159,7 +167,7 @@ export function ConversationsPage() {
     if (k === sortKey) setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
     else {
       setSortKey(k)
-      setSortDir(FIRST_DIR[k])
+      setSortDir(null)
     }
   }
 
@@ -219,16 +227,18 @@ export function ConversationsPage() {
 
       <Panel>
         <PanelHeader icon={<MessageSquare size={14} aria-hidden="true" />} title="Conversations">
-          <label className="flex items-center">
+          <label className="relative flex items-center">
             <span className="sr-only">Search conversations</span>
             <input
+              ref={searchBox}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search"
-              className="w-[180px] border px-2.5 py-1 text-[11.5px]"
+              className="w-[180px] border pl-2.5 pr-8 py-1 text-[11.5px]"
               style={{ background: 'var(--hg-surface-sunken)', borderColor: 'var(--hg-line)', color: 'var(--hg-text)' }}
             />
+            <SlashHint />
           </label>
         </PanelHeader>
 

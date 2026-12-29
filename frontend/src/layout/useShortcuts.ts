@@ -38,7 +38,8 @@ export interface UseShortcutsOptions {
   state: LayoutState
   dispatch: (action: LayoutAction) => void
   /** Explicit window override for tests. Defaults to the ambient
-   *  `window`. Pass null in server contexts to opt out. */
+   *  `window`. Null opts out: in server contexts, and on every page but
+   *  the dashboard, where a key would change panels nobody can see. */
   target?: Window | null
 }
 

@@ -3,6 +3,8 @@ import { AlertTriangle, Copy } from 'lucide-react'
 import { useHelp } from '../data/help'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { buildChunks, rank, snippet } from '../lib/helpSearch'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The /help page.
@@ -72,34 +74,8 @@ export function HelpPage() {
     setSel(0)
   }, [results])
 
-  /**
-   * Global `/` shortcut — focus the search box, matching the
-   * templated handler. The guard list mirrors it exactly:
-   *   - Not while the user is typing in an INPUT, TEXTAREA or SELECT,
-   *     so `/` still inserts in a text field (the dashboard's `/feed`
-   *     message filter, for instance).
-   *   - Not in a contenteditable element, for the same reason — the
-   *     templated handler misses this case; peer flagged it on the
-   *     hand-off, so the port gets the stronger check.
-   *   - Not while a modifier (meta / ctrl / alt / shift) is held, so
-   *     browser shortcuts (⌘F "Find", ⌘/) keep their meaning.
-   */
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== '/') return
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      const t = e.target as HTMLElement | null
-      if (!t) return
-      const tag = t.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (t.isContentEditable) return
-      e.preventDefault()
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  // "/" comes here from anywhere on the page, as on every page with a search box.
+  useSearchShortcut(inputRef)
 
   /**
    * Scroll to the hit's anchor and give it a one-shot flash so the
@@ -298,24 +274,7 @@ export function HelpPage() {
               color: 'var(--hg-text)',
             }}
           />
-          {/*
-            The hint for the `/` shortcut, same as the templated page.
-            `aria-hidden` because the keyboard handler is what the user
-            interacts with; the character is a visual label for it, not
-            another control. `pointer-events-none` keeps clicks reaching
-            the input underneath.
-          */}
-          <kbd
-            aria-hidden="true"
-            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 border px-1 text-[10.5px] font-mono leading-5"
-            style={{
-              borderColor: 'var(--hg-line)',
-              background: 'var(--hg-surface-raised)',
-              color: 'var(--hg-text-muted)',
-            }}
-          >
-            /
-          </kbd>
+          <SlashHint />
         </label>
       </div>
 

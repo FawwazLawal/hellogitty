@@ -28,16 +28,8 @@ import { formatClock, formatInTz, useClockPreferences, useLiveClock, useWorldClo
  */
 
 /*
- * The Masthead's "Collapse all" and "Layout" buttons from earlier passes
- * are gone, not disabled. They had no handlers and would have needed state
- * the React shell does not own yet — the collapse feature the templated
- * page offers reads and writes panel-layout keys this app's dashboard does
- * not consult. A focusable button that does nothing is the same lie this
- * audit exists to catch, so the fix is not to style it as disabled but to
- * not render it until the feature it represents exists. Re-add here when
- * the collapse and layout machinery lands.
- *
- * `Help` and `Settings` remain. Both now navigate to the real documents.
+ * "Collapse all" and "Layout" are not here: they act on the dashboard's panels
+ * alone, so they sit above those panels (App.tsx), and this band is on every page.
  */
 
 const APPEARANCES: { value: Appearance; label: string }[] = [

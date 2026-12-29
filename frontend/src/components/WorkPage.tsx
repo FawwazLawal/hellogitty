@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAddressState } from '../hooks/useAddressState'
 import { Briefcase, AlertTriangle, ExternalLink, Undo2 } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { useSession } from '../data/settings'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The "Your work" page.
@@ -101,11 +104,13 @@ const GROUPS: { id: Group; label: string; hint: string }[] = [
 
 export function WorkPage() {
   usePageTitle('Your work · HelloGitty')
+  const searchBox = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchBox)
   const q = useWork()
   const session = useSession()
   const restore = useRestore(session.data?.token)
-  const [group, setGroup] = useState<Group>('you')
-  const [search, setSearch] = useState('')
+  const [group, setGroup] = useAddressState<Group>('group', 'you', GROUPS.map((g) => g.id))
+  const [search, setSearch] = useAddressState<string>('q', '')
 
   const d = q.data
   const rows = useMemo(() => {
@@ -151,16 +156,18 @@ export function WorkPage() {
 
       <Panel>
         <PanelHeader icon={<Briefcase size={14} aria-hidden="true" />} title="Work board">
-          <label className="flex items-center">
+          <label className="relative flex items-center">
             <span className="sr-only">Search your work</span>
             <input
+              ref={searchBox}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search"
-              className="w-[180px] border px-2.5 py-1 text-[11.5px]"
+              className="w-[180px] border pl-2.5 pr-8 py-1 text-[11.5px]"
               style={{ background: 'var(--hg-surface-sunken)', borderColor: 'var(--hg-line)', color: 'var(--hg-text)' }}
             />
+            <SlashHint />
           </label>
         </PanelHeader>
 

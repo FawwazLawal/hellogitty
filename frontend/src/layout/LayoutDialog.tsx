@@ -3,6 +3,7 @@ import type { LayoutState, PanelId, PresetName } from './schema'
 import { BUILTIN_PRESETS, PRESETS } from './schema'
 import { stateEq, visibleAllFolded, type LayoutAction } from './reducer'
 import { readUserPresets, writeUserPresets, type UserPresets } from './userPresets'
+import { PRESET_LABELS, chooseLayout } from './choice'
 
 /**
  * The layout-configuration dialog — opens on a user action, which
@@ -119,6 +120,13 @@ export function LayoutDialog({
   const canReset = baseDef !== null && !stateEq(state, baseDef)
   const resetLabel = base === 'custom' ? 'Reset' : `Reset to ${presetLabel(base, userPresets)}`
 
+  // Custom is a layout to go back to, not a name with nothing behind it: the press restores the one last made by hand.
+  function choosePreset(preset: PresetName) {
+    if (preset !== 'custom') { dispatch({ type: 'select-preset', preset }); return }
+    const s = storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : storage
+    dispatch({ type: 'select-preset', preset, userPreset: chooseLayout(state, 'custom', userPresets, s) })
+  }
+
   function onSaveUserPreset() {
     const trimmed = newName.trim()
     if (!trimmed) return
@@ -209,7 +217,7 @@ export function LayoutDialog({
               type="button"
               aria-pressed={state.preset === p}
               onClick={() =>
-                dispatch({ type: 'select-preset', preset: p as PresetName })
+                choosePreset(p as PresetName)
               }
               className="border px-2 py-1 text-[11px]"
               style={{
@@ -381,15 +389,6 @@ export function LayoutDialog({
       </div>
     </dialog>
   )
-}
-
-const PRESET_LABELS: Partial<Record<string, string>> = {
-  everything: 'Everything',
-  contributor: 'Contributor',
-  maintainer: 'Maintainer',
-  program: 'Program',
-  focus: 'Focus',
-  custom: 'Custom',
 }
 
 function presetLabel(name: PresetName, _userPresets: UserPresets): string {
