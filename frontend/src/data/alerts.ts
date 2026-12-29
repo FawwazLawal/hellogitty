@@ -65,8 +65,14 @@ const AlertWatch = z.object({
 })
 
 const AlertFailedRepo = z.object({
+  /** owner/name, or what else failed: "PR search", "your work". */
   name: z.string(),
+  /** The repository's page; empty for what is not a repository. */
+  url: z.string().optional(),
+  /** What went wrong, in plain words. */
   error: z.string(),
+  /** GitHub's own text, when it says more than `error`; empty when it does not. */
+  errorRaw: z.string().optional(),
 })
 
 const AlertChecks = z.object({
@@ -184,6 +190,7 @@ export const AlertsDoc = z.object({
   api: AlertAPI,
 })
 export type AlertsDoc = z.infer<typeof AlertsDoc>
+export type AlertFailedRepo = z.infer<typeof AlertFailedRepo>
 export type AlertItem = z.infer<typeof AlertItem>
 export type WatchItem = z.infer<typeof WatchItem>
 export type HealthItem = z.infer<typeof HealthItem>
