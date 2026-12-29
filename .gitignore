@@ -38,3 +38,7 @@ docs/profile-capture.png
 unreplied.json
 monitor/extension/dist/
 frontend/node_modules/
+
+# frontend/ is installed with pnpm; another tool's lockfile never belongs here
+package-lock.json
+yarn.lock

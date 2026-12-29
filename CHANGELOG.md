@@ -13,6 +13,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 ### Fixed
 
 - Opened, Merged, Closed and the merge rate are right at once after a restart, not only after the first check has finished. (fixes #221)
+- The dashboard answers only under its local address: `localhost`, `127.0.0.1` or `[::1]`, with the port it listens on.
 - A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
 - A label you added yourself is no longer reported at high priority once ten newer label events have come after it. In your own repositories a label with no name on it is taken for yours; elsewhere it says who added it is not known. (#379)
 - `/health` no longer answers 503 because one search of the latest work refresh failed. It says what is `missing`, when the board was last complete, and why, and it answers 503 once no refresh has been complete for 2.5 times the interval. `work_refresh` also counts failed refreshes in `errors`, which always read 0. (fixes #359)

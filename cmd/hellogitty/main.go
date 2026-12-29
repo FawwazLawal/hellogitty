@@ -272,8 +272,8 @@ func run() int {
 		log.Printf("mascot assets: %v", err)
 		return 1
 	}
-	srv := &http.Server{
-		Handler: &dashboard.Handler{
+	srv := localServer(ln,
+		&dashboard.Handler{
 			Template:                       web.Index,
 			App:                            appFS,
 			ReactIsDefault:                 cfg.UI == "react",
@@ -316,9 +316,7 @@ func run() int {
 			ConfigInbox:                    cfg.Inbox,
 			ConfigMaintain:                 cfg.Maintain,
 			LayoutDefault:                  layoutDefaultJSON(cfg.Layout),
-		},
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+		})
 	go func() {
 		log.Printf("%s: dashboard on http://%s", versionLine(), cfg.Listen)
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -782,6 +780,11 @@ func (s source) Telemetry() dashboard.Telemetry {
 		}
 	}
 	return t
+}
+
+// localServer serves the dashboard on ln, to requests made to its local address only.
+func localServer(ln net.Listener, h http.Handler) *http.Server {
+	return &http.Server{Handler: dashboard.OnlyLocal(ln.Addr(), h), ReadHeaderTimeout: 10 * time.Second}
 }
 
 func requireLoopback(addr string) error {
