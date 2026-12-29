@@ -115,8 +115,13 @@ type AlertWatch struct {
 }
 
 type AlertFailedRepo struct {
-	Name  string `json:"name"`
-	Error string `json:"error"`
+	// Name is owner/name, and URL its page. What else can fail has a name of its own and no URL.
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	// Error says in plain words what went wrong. ErrorRaw is GitHub's own text, for a bug report;
+	// it is empty when Error is that text already, because there are no plainer words for it.
+	Error    string `json:"error"`
+	ErrorRaw string `json:"errorRaw"`
 }
 
 type AlertChecks struct {
@@ -347,7 +352,7 @@ func (h *Handler) serveAlertsAPI(w http.ResponseWriter, r *http.Request) {
 	// ignorance.
 	failed := make([]AlertFailedRepo, 0, len(p.FailedRepos))
 	for _, fr := range p.FailedRepos {
-		failed = append(failed, AlertFailedRepo{Name: fr.Name, Error: fr.Error})
+		failed = append(failed, AlertFailedRepo{Name: fr.Name, URL: fr.URL, Error: fr.Error, ErrorRaw: fr.ErrorRaw})
 	}
 	doc.Checks = AlertChecks{
 		Known:  p.LastPollUnix > 0,
@@ -432,7 +437,7 @@ func (h *Handler) serveAlertsAPI(w http.ResponseWriter, r *http.Request) {
 	// its unknown branch for the interval specifically.
 	pollFailed := make([]AlertFailedRepo, 0, len(p.FailedRepos))
 	for _, fr := range p.FailedRepos {
-		pollFailed = append(pollFailed, AlertFailedRepo{Name: fr.Name, Error: fr.Error})
+		pollFailed = append(pollFailed, AlertFailedRepo{Name: fr.Name, URL: fr.URL, Error: fr.Error, ErrorRaw: fr.ErrorRaw})
 	}
 	doc.Poll = AlertPoll{
 		Known:           p.LastPollUnix > 0,

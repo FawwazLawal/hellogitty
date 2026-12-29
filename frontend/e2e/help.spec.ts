@@ -159,7 +159,7 @@ test.describe('help page', () => {
     await expect(results.getByRole('link', { name: 'Health light Dormant' })).toBeVisible()
 
     await search.fill('nonexistent-string-xyz')
-    await expect(page.getByText(/Nothing matches/)).toBeVisible()
+    await expect(page.getByText('Nothing in Help mentions that.')).toBeVisible()
   })
 
   test('AI prompt: renders content and the Copy button', async ({ page }) => {
