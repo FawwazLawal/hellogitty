@@ -10,7 +10,9 @@ import (
 	"github.com/FawwazLawal/hellogitty/internal/dashboard"
 	"github.com/FawwazLawal/hellogitty/internal/feed"
 	"github.com/FawwazLawal/hellogitty/internal/inbox"
+	"github.com/FawwazLawal/hellogitty/internal/overlap"
 	"github.com/FawwazLawal/hellogitty/internal/store"
+	"github.com/FawwazLawal/hellogitty/internal/work"
 )
 
 // entries is what the inbox file and the activity feed share: events on your own work, overlap
@@ -41,7 +43,7 @@ func (s source) entries(now time.Time) ([]inbox.Entry, bool) {
 	if rows, err := s.st.Overlaps(); err != nil {
 		log.Printf("inbox: overlap reports left out: %v", err) // the rest of the inbox still matters
 	} else {
-		entries = inbox.WithOverlaps(entries, rows, watching)
+		entries = withReports(entries, rows, watching, b)
 	}
 	if issues, err := s.st.RecentIssues(now.Add(-inbox.NewIssueWindow)); err != nil {
 		log.Printf("inbox: new issues left out: %v", err)
@@ -58,6 +60,27 @@ func (s source) entries(now time.Time) ([]inbox.Entry, bool) {
 	}
 	inbox.Enrich(entries, seen, now)
 	return entries, true
+}
+
+// withReports adds what the overlap table holds: the reports on watched issues, and the changes
+// other people made to the files of your open pull requests on the board.
+func withReports(entries []inbox.Entry, rows []store.Overlap, watching map[string]bool, b *work.Board) []inbox.Entry {
+	open, conflicts := map[string]bool{}, map[string]bool{}
+	for _, p := range overlapPulls(b) {
+		open[overlap.Key(p.Repo, p.Number)] = true
+	}
+	for _, it := range b.Sent {
+		if it.PR && (it.Conflict || it.MergeState == "DIRTY") {
+			conflicts[overlap.Key(it.Repo, it.Number)] = true
+		}
+	}
+	var issues []store.Overlap
+	for _, o := range rows {
+		if !overlap.IsFileSignal(o.Signal) {
+			issues = append(issues, o)
+		}
+	}
+	return inbox.WithFileOverlaps(inbox.WithOverlaps(entries, issues, watching), overlap.Pairs(rows, open), conflicts)
 }
 
 // planning lists the repositories where you are planning work, "owner/name" in lower case: those

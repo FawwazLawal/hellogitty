@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FawwazLawal/hellogitty/internal/overlap"
 	"github.com/FawwazLawal/hellogitty/internal/store"
 	"github.com/FawwazLawal/hellogitty/internal/work"
 )
@@ -36,13 +37,21 @@ func overlapsByIssue(rows []store.Overlap) map[string][]store.Overlap {
 func workPeek(it work.Item, login string, now time.Time, overlaps map[string][]store.Overlap) peek {
 	p := help.WorkPeek(it, login, now)
 	for _, o := range overlaps[rowKey(it.Repo, it.Number)] {
-		lvl := ""
-		if o.Hard {
-			lvl = "caution"
-		}
-		p.Add("Someone else", lvl, o.Summary)
+		addOverlap(&p, o)
 	}
 	return p
+}
+
+// addOverlap adds one report to a row's peek. That a check was partial is nobody else's doing.
+func addOverlap(p *peek, o store.Overlap) {
+	switch {
+	case o.Signal == overlap.FilePartly:
+		p.Add("File check", "", o.Summary)
+	case o.Hard:
+		p.Add("Someone else", "caution", o.Summary)
+	default:
+		p.Add("Someone else", "", o.Summary)
+	}
 }
 
 // addOverlapPeeks adds the overlap reports to the work rows they are about.
@@ -51,11 +60,7 @@ func addOverlapPeeks(v *workView, overlaps map[string][]store.Overlap) {
 		for i := range *list {
 			r := &(*list)[i]
 			for _, o := range overlaps[r.K] {
-				lvl := ""
-				if o.Hard {
-					lvl = "caution"
-				}
-				r.Peek.Add("Someone else", lvl, o.Summary)
+				addOverlap(&r.Peek, o)
 			}
 		}
 	}
@@ -98,7 +103,7 @@ func repoPeek(rw row, now time.Time, overlaps []store.Overlap) peek {
 	}
 	shown := 0
 	for _, o := range overlaps {
-		if !strings.EqualFold(o.Repo, rw.Owner+"/"+rw.Name) || shown == 3 {
+		if !strings.EqualFold(o.Repo, rw.Owner+"/"+rw.Name) || shown == 3 || o.Signal == overlap.FilePartly {
 			continue
 		}
 		shown++
