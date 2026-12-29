@@ -22,22 +22,27 @@ export type PipelineRow = {
 }
 
 /** Parts of what is open, by what they wait on or how far they are. One pull request can be in several, so they never add up. */
-const PARTS = {
-  changes: (r: PipelineRow) => r.reviewDecision === 'CHANGES_REQUESTED',
-  checks: (r: PipelineRow) => r.checksFailing,
-  conflicts: (r: PipelineRow) => r.conflict,
-  review: (r: PipelineRow) => r.requested,
-  pending: (r: PipelineRow) => r.pending,
-  approved: (r: PipelineRow) => r.approved,
-  draft: (r: PipelineRow) => r.draft,
+export const PART_IDS = ['changes', 'checks', 'conflicts', 'review', 'pending', 'approved', 'draft'] as const
+export type Part = (typeof PART_IDS)[number]
+
+/** Each name is written out, never looked up: a part can come from the address, and one that isn't here holds nothing. */
+function inPart(r: PipelineRow, part: Part): boolean {
+  switch (part) {
+    case 'changes': return r.reviewDecision === 'CHANGES_REQUESTED'
+    case 'checks': return r.checksFailing
+    case 'conflicts': return r.conflict
+    case 'review': return r.requested
+    case 'pending': return r.pending
+    case 'approved': return r.approved
+    case 'draft': return r.draft
+    default: return false
+  }
 }
-export type Part = keyof typeof PARTS
-export const PART_IDS = Object.keys(PARTS) as Part[]
 
 const isOpen = (r: PipelineRow) => r.state === 'Open'
 
 export function countPart(rows: readonly PipelineRow[], part: Part): number {
-  return rows.filter((r) => isOpen(r) && PARTS[part](r)).length
+  return rows.filter((r) => isOpen(r) && inPart(r, part)).length
 }
 
 export type View = { state: State; part: Part | ''; repo: string; dir: 'asc' | 'desc' }
@@ -46,7 +51,7 @@ export type View = { state: State; part: Part | ''; repo: string; dir: 'asc' | '
 export function listed<R extends PipelineRow>(rows: readonly R[], { state, part, repo, dir }: View): R[] {
   const kept = rows.filter((r) => {
     if (repo && r.repo !== repo) return false
-    if (part) return isOpen(r) && PARTS[part](r)
+    if (part) return isOpen(r) && inPart(r, part)
     return state === 'all' || r.state.toLowerCase() === state
   })
   // Unknown is not old: one with no known activity goes last either way, in the order the server gave.

@@ -40,4 +40,12 @@ describe('the pipeline list', () => {
     expect(ids({ repo: 'b/two', state: 'all' })).toEqual(['new', 'merged'])
     expect(ids({ repo: 'b/two', part: 'changes' })).toEqual([])
   })
+
+  it('a name that is not a part holds nothing, and never throws', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'bogus']) {
+      const part = name as (typeof PART_IDS)[number]
+      expect(ids({ part }), name).toEqual([])
+      expect(countPart(rows, part), name).toBe(0)
+    }
+  })
 })
