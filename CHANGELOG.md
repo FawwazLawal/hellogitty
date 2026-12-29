@@ -13,6 +13,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Fixed
 
+- The list of failed checks names each repository with its owner and links to its page, shows its own reason when two have the same name, and says in plain words when GitHub refused a request or had a server error. (#410)
 - The page about failed checks says what went wrong in plain words, with GitHub's own text beside it, and gives the reason for a failed search or refresh too. The older version of that page broke off at the first failure. (part of #298)
 - Without a network, a check fails within about a second for each request instead of about 14: a refused connection is not tried again, and when there is no way to GitHub it is tried once more. (fixes #325)
 - The address of a next page, and a redirect, are followed only on the server that was asked. (fixes #388)

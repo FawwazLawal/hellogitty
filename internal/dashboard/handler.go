@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -371,9 +373,19 @@ type mascot struct {
 }
 
 type failedRepo struct {
-	Name     string
+	Name     string // owner/name, or what else failed
+	URL      string // the repository's page; empty for what is not a repository
 	Error    string // what went wrong, in plain words
 	ErrorRaw string // GitHub's own words, when they say more
+}
+
+// newFailedRepo puts raw in plain words, and keeps it beside them when they differ.
+func newFailedRepo(name, url, raw string) failedRepo {
+	f := failedRepo{Name: name, URL: url, Error: checkError(raw)}
+	if f.Error != raw {
+		f.ErrorRaw = raw
+	}
+	return f
 }
 
 type stageHead struct{ Abbr, Name string }
@@ -1459,34 +1471,33 @@ func (h *Handler) build() (*page, error) {
 	p.Issues, p.IssueTotal = h.buildPanelIssues(watchedKeys)
 
 	pollFail := len(tel.Errors)
-	shortName := map[string]string{}
+	fullName := map[string]string{}
 	for _, r := range reports {
-		shortName[strings.ToLower(r.Owner+"/"+r.Name)] = r.Name
+		fullName[strings.ToLower(r.Owner+"/"+r.Name)] = r.Owner + "/" + r.Name
 	}
-	var failNames, failWhy []string
-	why := map[string]string{}
+	type failure struct{ full, short, why string }
+	var failures []failure
 	for k, e := range tel.Errors {
-		name := shortName[k]
-		if name == "" {
-			_, name, _ = strings.Cut(k, "/")
-		}
-		failNames = append(failNames, name)
-		why[name] = e
+		full := cmp.Or(fullName[k], k)
+		_, short, _ := strings.Cut(full, "/")
+		failures = append(failures, failure{full, short, e})
 	}
-	sort.Slice(failNames, func(i, j int) bool { return strings.ToLower(failNames[i]) < strings.ToLower(failNames[j]) })
-	for _, n := range failNames {
-		failWhy = append(failWhy, failedLine(n, why[n]))
+	slices.SortFunc(failures, func(a, b failure) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.short), strings.ToLower(b.short)), strings.Compare(a.full, b.full))
+	})
+	var failWhy []string
+	for _, f := range failures {
+		failWhy = append(failWhy, failedLine(f.short, f.why))
+		p.FailedRepos = append(p.FailedRepos, newFailedRepo(f.full, "https://github.com/"+f.full, f.why))
 	}
 	if tel.PRError != "" {
 		pollFail++
-		failNames = append(failNames, "PR search")
-		why["PR search"] = tel.PRError
+		p.FailedRepos = append(p.FailedRepos, newFailedRepo("PR search", "", tel.PRError))
 		failWhy = append(failWhy, failedLine("Searching for your pull requests", tel.PRError))
 	}
 	if p.Work.Err != "" {
 		pollFail++
-		failNames = append(failNames, "your work")
-		why["your work"] = p.Work.Err
+		p.FailedRepos = append(p.FailedRepos, newFailedRepo("your work", "", p.Work.Err))
 		failWhy = append(failWhy, failedLine("Refreshing Your work", p.Work.Err))
 	}
 	// Unresolved pull-request threads — one row per sent PR with any review thread the user
@@ -1549,13 +1560,6 @@ func (h *Handler) build() (*page, error) {
 	}
 	p.ClaimedCount = len(p.ClaimedWatch)
 	p.ClosedCount = len(p.ClosedWatch)
-	for _, n := range failNames {
-		f := failedRepo{Name: n, Error: checkError(why[n])}
-		if f.Error != why[n] {
-			f.ErrorRaw = why[n]
-		}
-		p.FailedRepos = append(p.FailedRepos, f)
-	}
 
 	p.SecurityFeed = h.Source.Security()
 	p.SecurityErrF = securityError(p.SecurityFeed.Error)
