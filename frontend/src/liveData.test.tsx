@@ -90,6 +90,20 @@ describe('the dashboard on live data', () => {
     expect(seen).toEqual([['active', '0 d'], ['slowing', '40 d'], ['not checked', '—'], ['dormant', '200 d']])
   })
 
+  it('counts ages from when the figures were gathered, however long ago that was', async () => {
+    docs['/app/api/dashboard.json'] = { ...dashboard(), generatedAt: '2026-12-18T19:30:00Z', repos: [repo('fresh', { ageDays: 3 })] }
+    open('/')
+    await screen.findByRole('link', { name: 'acme/fresh' })
+    expect(within(line('acme/fresh')).getByText('3 d')).toBeDefined()
+  })
+
+  it('Your work has no "new" beside it when the server sent no count', async () => {
+    open('/')
+    const panel = (await screen.findByText('change 7')).closest('section')!
+    expect(panel.textContent).toContain('Show all (1)')
+    expect(within(panel).queryByText(/^(\d+ )?new$/)).toBeNull()
+  })
+
   it('an item of your work says when it moved in the server\'s words, and its full moment on hover', async () => {
     open('/')
     const time = (await screen.findByText('change 7')).closest('li')!.querySelector('time')!
