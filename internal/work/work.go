@@ -85,6 +85,9 @@ type Activity struct {
 	URL               string
 	At                time.Time
 	AuthorAssociation string
+	// Written is set when At is the time of an edit that came after your last word: it is when the
+	// comment was first written. Zero otherwise.
+	Written time.Time
 	// Review holds the review state (APPROVED, CHANGES_REQUESTED, COMMENTED) when the activity
 	// was a review rather than a comment.
 	Review string
@@ -98,6 +101,16 @@ type Activity struct {
 	// review thread (an issue comment, a review body), where "whose move is it" is answered by the
 	// item's own Move instead.
 	Replied *bool
+}
+
+// Edited reports whether the activity is an edit that came after your last word.
+func (a Activity) Edited() bool { return !a.Written.IsZero() }
+
+// React is a reaction that answers the newest comment on an item.
+type React struct {
+	By      string
+	Content string // GitHub's name for it: THUMBS_UP, EYES, HEART...
+	At      time.Time
 }
 
 // Item is one pull request or issue, with a plain-language status.
@@ -149,6 +162,7 @@ type Item struct {
 	Assignees []string
 	Comments  int
 	Last      *Activity
+	React     *React // the reaction that answers Last, if there is one: yours to theirs, or theirs to yours
 
 	// Set by Classify.
 	Move   string

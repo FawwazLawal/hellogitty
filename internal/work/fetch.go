@@ -28,6 +28,13 @@ import (
 // rejects a query that defines a fragment it doesn't use.
 const fragWho = `fragment who on Actor { login __typename }`
 
+// fragSaid is a comment on the conversation, with what can happen to it afterwards: an edit, and
+// reactions.
+const fragSaid = `fragment said on IssueComment {
+  author { ...who } body createdAt url authorAssociation lastEditedAt editor { ...who }
+  reactions(last: 10) { nodes { content createdAt user { login __typename } } }
+}`
+
 const fragPR = `fragment pr on PullRequest {
   number title url state isDraft createdAt updatedAt closedAt
   repository { nameWithOwner }
@@ -37,13 +44,13 @@ const fragPR = `fragment pr on PullRequest {
   labels(first: 10) { nodes { name } }
   reviewRequests(first: 5) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } ... on Bot { login } ... on Mannequin { login } } } }
   latestOpinionatedReviews(first: 10) { nodes { author { ...who } state submittedAt } }
-  reviews(last: 1) { nodes { author { ...who } state body submittedAt url authorAssociation } }
-  comments(last: 3) { totalCount nodes { author { ...who } body createdAt url authorAssociation } }
+  reviews(last: 1) { nodes { author { ...who } state body submittedAt url authorAssociation lastEditedAt editor { ...who } } }
+  comments(last: 3) { totalCount nodes { ...said } }
   commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state } } } }
 }`
 
 const fragDetail = `fragment detail on PullRequest {
-  botReviews: reviews(last: 10) { nodes { author { ...who } state body submittedAt url authorAssociation } }
+  botReviews: reviews(last: 10) { nodes { author { ...who } state body submittedAt url authorAssociation lastEditedAt editor { ...who } } }
   closingIssuesReferences(first: 5) { nodes { number repository { nameWithOwner } } }
   reviewThreads(first: 30) { nodes { isResolved isOutdated path
     comments(first: 1) { nodes { author { ...who } body url createdAt authorAssociation } }
@@ -63,13 +70,21 @@ const fragMine = `fragment mine on PullRequest {
     ... on LabeledEvent { createdAt actor { login } label { name } } } }
 }`
 
+// fragLate is what is asked of finished pull requests besides: the review threads someone may still
+// write in. An open one asks for more of them in fragDetail.
+const fragLate = `fragment late on PullRequest {
+  reviewThreads(last: 10) { nodes { isResolved isOutdated path
+    comments(first: 1) { nodes { author { ...who } body url createdAt authorAssociation } }
+    latest: comments(last: 1) { nodes { author { ...who } body url createdAt authorAssociation } } } }
+}`
+
 const fragIssue = `fragment issue on Issue {
   number title url state stateReason createdAt updatedAt closedAt
   repository { nameWithOwner }
   author { ...who }
   assignees(first: 5) { nodes { login } }
   labels(first: 10) { nodes { name } }
-  comments(last: 3) { totalCount nodes { author { ...who } body createdAt url authorAssociation } }
+  comments(last: 3) { totalCount nodes { ...said } }
 }`
 
 // boardSearches names each search in the board, its page size, the fragments its nodes carry,
@@ -81,14 +96,14 @@ var boardSearches = []struct {
 	Body  string   // fragment spreads in the node selection
 	Frags []string // fragment definitions the spreads reach, transitively
 }{
-	{"prsOpen", 50, "...pr ...detail ...mine", []string{fragWho, fragPR, fragDetail, fragMine}},
-	{"prsDone", 20, "...pr ...mine", []string{fragWho, fragPR, fragMine}},
-	{"issues", 40, "...issue", []string{fragWho, fragIssue}},
-	{"issuesDone", 10, "...issue", []string{fragWho, fragIssue}},
-	{"requested", 20, "...pr", []string{fragWho, fragPR}},
-	{"reviewed", 20, "...pr", []string{fragWho, fragPR}},
-	{"incoming", 30, "...pr", []string{fragWho, fragPR}},
-	{"triage", 30, "...issue", []string{fragWho, fragIssue}},
+	{"prsOpen", 50, "...pr ...detail ...mine", []string{fragWho, fragSaid, fragPR, fragDetail, fragMine}},
+	{"prsDone", 20, "...pr ...mine ...late", []string{fragWho, fragSaid, fragPR, fragMine, fragLate}},
+	{"issues", 40, "...issue", []string{fragWho, fragSaid, fragIssue}},
+	{"issuesDone", 10, "...issue", []string{fragWho, fragSaid, fragIssue}},
+	{"requested", 20, "...pr", []string{fragWho, fragSaid, fragPR}},
+	{"reviewed", 20, "...pr", []string{fragWho, fragSaid, fragPR}},
+	{"incoming", 30, "...pr", []string{fragWho, fragSaid, fragPR}},
+	{"triage", 30, "...issue", []string{fragWho, fragSaid, fragIssue}},
 }
 
 // subQuery is the self-contained GraphQL body for one search. It declares only the variable
@@ -122,11 +137,11 @@ query($%s: String!, $after: String) {
 
 // boardQuery is the all-in-one query Request() still returns to the Chrome extension. It is kept
 // in step with the per-search queries by using the same fragments and page sizes.
-const boardQuery = fragWho + "\n" + fragPR + "\n" + fragDetail + "\n" + fragMine + "\n" + fragIssue + `
+const boardQuery = fragWho + "\n" + fragSaid + "\n" + fragPR + "\n" + fragDetail + "\n" + fragMine + "\n" + fragIssue + "\n" + fragLate + `
 query($prsOpen: String!, $prsDone: String!, $issues: String!, $issuesDone: String!,
       $requested: String!, $reviewed: String!, $incoming: String!, $triage: String!) {
   prsOpen:    search(type: ISSUE, query: $prsOpen, first: 50)    { nodes { __typename ...pr ...detail ...mine } }
-  prsDone:    search(type: ISSUE, query: $prsDone, first: 20)    { nodes { __typename ...pr ...mine } }
+  prsDone:    search(type: ISSUE, query: $prsDone, first: 20)    { nodes { __typename ...pr ...mine ...late } }
   issues:     search(type: ISSUE, query: $issues, first: 40)     { nodes { __typename ...issue } }
   issuesDone: search(type: ISSUE, query: $issuesDone, first: 10) { nodes { __typename ...issue } }
   requested:  search(type: ISSUE, query: $requested, first: 20)  { nodes { __typename ...pr } }
@@ -171,6 +186,15 @@ type comment struct {
 	State              string     `json:"state"`
 	Submitted          *time.Time `json:"submittedAt"`
 	AuthorAssociation  string     `json:"authorAssociation"`
+	LastEditedAt       *time.Time `json:"lastEditedAt"`
+	Editor             *actor     `json:"editor"`
+	Reactions          struct {
+		Nodes []struct {
+			Content   string     `json:"content"`
+			CreatedAt *time.Time `json:"createdAt"`
+			User      *actor     `json:"user"`
+		} `json:"nodes"`
+	} `json:"reactions"`
 }
 
 func timeVal(t *time.Time) time.Time {
@@ -549,7 +573,7 @@ func toItem(n node, role, login string) Item {
 		it.Labels = append(it.Labels, l.Name)
 	}
 	for _, t := range n.ReviewThreads.Nodes {
-		if t.IsResolved || len(t.Comments.Nodes) == 0 {
+		if t.IsResolved || len(t.Comments.Nodes) == 0 || finishedPR(n) {
 			continue
 		}
 		c := t.Comments.Nodes[0]
@@ -654,8 +678,9 @@ func toItem(n node, role, login string) Item {
 	for _, r := range n.ClosingIssuesReferences.Nodes {
 		it.Fixes = append(it.Fixes, IssueRef{Repo: r.Repository.NameWithOwner, Number: r.Number})
 	}
-	it.Last = latest(n)
+	it.Last = latest(n, login)
 	it.Recent = recent(n, it.Threads, login)
+	it.React = reaction(n, it.Last, login)
 	if it.Last != nil && it.Last.Review != "" && strings.EqualFold(it.Last.Author, login) {
 		t := it.Last.At
 		if it.ReviewedByMeAt == nil || t.After(*it.ReviewedByMeAt) {
@@ -714,24 +739,134 @@ func (n node) reviews() []comment {
 	return out
 }
 
+func finishedPR(n node) bool {
+	return n.Typename == "PullRequest" && (n.State == "MERGED" || n.State == "CLOSED")
+}
+
+// lastWord is when login last said something on the item: a comment, or a review with words or a
+// verdict in it. It is zero when nothing the board fetched is theirs.
+func lastWord(n node, login string) time.Time {
+	var t time.Time
+	for _, c := range n.Comments.Nodes {
+		if strings.EqualFold(c.Author.name(), login) && timeVal(c.CreatedAt).After(t) {
+			t = *c.CreatedAt
+		}
+	}
+	for _, c := range n.reviews() {
+		if strings.EqualFold(c.Author.name(), login) && !silent(c) && c.Submitted.After(t) {
+			t = *c.Submitted
+		}
+	}
+	return t
+}
+
+// silent reports a review with nothing to read in it yet: not submitted, or a comment-review with no
+// words, which is what a reply on a line of the code leaves behind.
+func silent(c comment) bool {
+	return c.Submitted == nil || c.State == "PENDING" || (c.State == "COMMENTED" && strings.TrimSpace(c.Body) == "")
+}
+
+// reactedAt is when login last reacted to the comment, zero if they didn't.
+func (c comment) reactedAt(login string) time.Time {
+	var t time.Time
+	for _, r := range c.Reactions.Nodes {
+		if r.User != nil && strings.EqualFold(r.User.Login, login) && timeVal(r.CreatedAt).After(t) {
+			t = *r.CreatedAt
+		}
+	}
+	return t
+}
+
+// spokenAt is when someone else's comment last had something new to say to login: when it was
+// written or, if it was edited after your last word on the item or your reaction to it, when it was
+// edited; written is then the first time. An edit before that, or by a bot or by you, only changes
+// the text.
+func (c comment) spokenAt(login string, at, yours time.Time) (when, written time.Time) {
+	edit := timeVal(c.LastEditedAt)
+	if r := c.reactedAt(login); r.After(yours) {
+		yours = r
+	}
+	if strings.EqualFold(c.Author.name(), login) || c.Editor.bot() || (c.Editor != nil && strings.EqualFold(c.Editor.Login, login)) ||
+		!edit.After(at) || !edit.After(yours) {
+		return at, time.Time{}
+	}
+	return edit, at
+}
+
+// reaction is the last thing that happened by reaction to the newest word on the item: yours to a
+// comment someone else wrote, or theirs to yours. Theirs counts from the author of the item and from
+// the owners, members and collaborators among those who wrote here; never from a bot.
+func reaction(n node, last *Activity, login string) *React {
+	if last == nil || last.Review != "" {
+		return nil
+	}
+	counts := map[string]bool{strings.ToLower(n.Author.name()): true}
+	for _, c := range append(append([]comment(nil), n.Comments.Nodes...), n.reviews()...) {
+		if maintainer[c.AuthorAssociation] {
+			counts[strings.ToLower(c.Author.name())] = true
+		}
+	}
+	yours := strings.EqualFold(last.Author, login)
+	var best *React
+	for _, c := range n.Comments.Nodes {
+		if c.URL != last.URL {
+			continue
+		}
+		for _, r := range c.Reactions.Nodes {
+			if r.User == nil || r.User.bot() || !timeVal(r.CreatedAt).After(last.At) {
+				continue
+			}
+			mine := strings.EqualFold(r.User.Login, login)
+			if mine == yours || (yours && !counts[strings.ToLower(r.User.Login)]) {
+				continue
+			}
+			if best == nil || r.CreatedAt.After(best.At) {
+				best = &React{By: r.User.Login, Content: r.Content, At: *r.CreatedAt}
+			}
+		}
+	}
+	return best
+}
+
+// maintainer is how GitHub marks a person who can write to the repository.
+var maintainer = map[string]bool{"OWNER": true, "MEMBER": true, "COLLABORATOR": true}
+
 // recent lists every comment and review from someone else that the board fetched: the last three
-// comments, the reviews, and the opening comment of each unresolved review thread. Your own
+// comments, the reviews, and the opening comment of each unresolved review thread, or the newest
+// comment of each thread on a finished pull request. Your own
 // words and bot comments on the conversation are left out. It feeds the inbox file, so nothing here costs another request.
 func recent(n node, threads []Thread, login string) []Activity {
 	var out []Activity
 	mine := func(a *actor) bool { return a.bot() || strings.EqualFold(a.name(), login) }
+	yours := lastWord(n, login)
 	for _, c := range n.Comments.Nodes {
 		if !mine(c.Author) && !automated(c) {
-			out = append(out, Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: timeVal(c.CreatedAt),
+			at, written := c.spokenAt(login, timeVal(c.CreatedAt), yours)
+			out = append(out, Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: at, Written: written,
 				AuthorAssociation: c.AuthorAssociation})
 		}
 	}
 	for _, c := range n.reviews() {
-		if mine(c.Author) || c.Submitted == nil || c.State == "PENDING" || (c.State == "COMMENTED" && strings.TrimSpace(c.Body) == "") {
+		if mine(c.Author) || silent(c) {
 			continue
 		}
-		out = append(out, Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: *c.Submitted, Review: c.State,
+		at, written := c.spokenAt(login, *c.Submitted, yours)
+		out = append(out, Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: at, Written: written, Review: c.State,
 			AuthorAssociation: c.AuthorAssociation})
+	}
+	if finishedPR(n) {
+		// No thread blocks anything now: what counts is the newest comment in each one still open.
+		for _, t := range n.ReviewThreads.Nodes {
+			for _, c := range t.Latest.Nodes {
+				if t.IsResolved || mine(c.Author) || c.URL == "" {
+					continue
+				}
+				replied := false
+				out = append(out, Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: timeVal(c.CreatedAt), Path: t.Path,
+					AuthorAssociation: c.AuthorAssociation, Replied: &replied})
+			}
+		}
+		return out
 	}
 	// Review bots count here: their inline comments block a merge as surely as a person's.
 	// Replied is carried across from the thread; it is the one field whose nil-ness tells a caller
@@ -748,23 +883,25 @@ func recent(n node, threads []Thread, login string) []Activity {
 
 // latest picks the newest comment or review written by a person. A bare approval or "changes
 // requested" with no text still counts; an empty plain comment-review does not.
-func latest(n node) *Activity {
+func latest(n node, login string) *Activity {
 	var best *Activity
+	yours := lastWord(n, login)
 	consider := func(c comment, review bool) {
 		if automated(c) {
 			return
 		}
 		at := timeVal(c.CreatedAt)
 		if review {
-			if c.Submitted == nil || (c.State == "COMMENTED" && strings.TrimSpace(c.Body) == "") || c.State == "PENDING" {
+			if silent(c) {
 				return
 			}
 			at = *c.Submitted
 		}
+		at, written := c.spokenAt(login, at, yours)
 		if best != nil && !at.After(best.At) {
 			return
 		}
-		a := &Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: at}
+		a := &Activity{Author: c.Author.name(), Body: strings.TrimSpace(c.Body), URL: c.URL, At: at, Written: written}
 		if review {
 			a.Review = c.State
 		}
