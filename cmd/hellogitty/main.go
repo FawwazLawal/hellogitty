@@ -570,6 +570,9 @@ func overlapChecker(ov *overlap.Watcher, st *store.Store, pl *poller.Poller, pip
 		for _, o := range files.Reported {
 			log.Printf("file overlap: reported %s#%d %s: %s", o.Repo, o.Number, o.Signal, o.Summary)
 		}
+		if len(files.Busy) > 0 {
+			log.Printf("file overlap: not counted, as everyone changes them: %s", strings.Join(files.Busy, "; "))
+		}
 		if len(files.Limits) > 0 {
 			log.Printf("file overlap: partly checked: %s", strings.Join(files.Limits, "; "))
 		}
@@ -710,22 +713,22 @@ func (s source) OverlapReports() []store.Overlap {
 	if err != nil {
 		return nil
 	}
-	return overlapReports(rows, watching, s.ov.FilePulls(), s.ov.PartlyReports())
+	return overlapReports(rows, watching, s.ov.FilePulls(), s.ov.Notes())
 }
 
 // overlapReports is what the page shows: the reports on the watched issues, then the changes to
-// the files of your open pull requests, then which of those were only partly checked.
-func overlapReports(rows []store.Overlap, watching, pulls map[string]bool, partly []store.Overlap) []store.Overlap {
+// the files of your open pull requests, then what that check left out.
+func overlapReports(rows []store.Overlap, watching, pulls map[string]bool, notes []store.Overlap) []store.Overlap {
 	var out []store.Overlap
 	for _, o := range rows {
 		if watching[overlap.Key(o.Repo, o.Number)] && !overlap.IsFileSignal(o.Signal) {
 			out = append(out, o)
 		}
 	}
-	for _, p := range overlap.Pairs(rows, pulls) {
+	for _, p := range overlap.First(overlap.Pairs(rows, pulls)) {
 		out = append(out, p.Overlap)
 	}
-	return append(out, partly...)
+	return append(out, notes...)
 }
 
 func (s source) Notifications() notify.View { return s.feed.Snapshot() }

@@ -229,6 +229,37 @@ func TestAnOlderDatabaseGainsTheNewTables(t *testing.T) {
 	}
 }
 
+// A database of the version before gains the table, and a value kept there is replaced, not doubled.
+func TestKeptValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v6.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.db.Exec(`DROP TABLE kept`)
+	s.db.Exec(`PRAGMA user_version = 6`)
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var got []string
+	if ok, err := s.Kept("list", &got); ok || err != nil {
+		t.Errorf("nothing kept yet: %v, %v", ok, err)
+	}
+	for _, v := range [][]string{{"a", "b"}, {"c"}} {
+		if err := s.Keep("list", v, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := s.Kept("list", &got); !ok || err != nil || len(got) != 1 || got[0] != "c" {
+		t.Errorf("kept %v, %v, %q; want the last value", ok, err, got)
+	}
+	if ok, err := s.Kept("list", new(int)); err == nil {
+		t.Errorf("read as something else: %v; want an error", ok)
+	}
+}
+
 func TestRepoNamesIgnoreCase(t *testing.T) {
 	s := openTemp(t)
 	a, err := s.UpsertRepo("nicklockwood", "SwiftFormat", "https://github.com/nicklockwood/SwiftFormat")

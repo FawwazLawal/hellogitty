@@ -88,3 +88,26 @@ func TestWithReports(t *testing.T) {
 		t.Errorf("in the feed: %q; want one row, Same files", labels)
 	}
 }
+
+// With more than three pairs for one pull request the page lists the same ones as the inbox, in the
+// same words, and then nothing more about it.
+func TestThePageAndTheInboxListTheSame(t *testing.T) {
+	at := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
+	var rows []store.Overlap
+	for i, n := range []string{"11", "12", "13", "14", "15"} {
+		rows = append(rows, store.Overlap{Repo: "acme/rocket", Number: 10, Signal: "file-pr-" + n, Summary: "pull request " + n,
+			OccurredAt: at.Add(time.Duration(i) * time.Minute), ReportedAt: at})
+	}
+	b := &work.Board{Login: "me", Sent: []work.Item{{PR: true, Repo: "acme/rocket", Number: 10, Role: work.RoleAuthor, State: "OPEN"}}}
+	var page, inbox []string
+	for _, o := range overlapReports(rows, nil, map[string]bool{"acme/rocket#10": true}, nil) {
+		page = append(page, o.Summary)
+	}
+	for _, e := range withReports(nil, rows, nil, b) {
+		inbox = append(inbox, e.Summary)
+	}
+	want := []string{"pull request 11", "pull request 12", "pull request 13 (and 2 more like this)"}
+	if !slices.Equal(page, want) || !slices.Equal(inbox, want) {
+		t.Errorf("page %q\ninbox %q\nwant both %q", page, inbox, want)
+	}
+}

@@ -13,6 +13,10 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Fixed
 
+- An overlap on a file that five or more of a repository's other open pull requests change, such as a list of feature flags, is no longer reported unless the file is deleted or renamed. The pull request's row says how many of its files were left out. (fixes #397)
+- A new change to the files of your pull request reaches the inbox however many there were already: what is new comes before what was there when the check was switched on, and is counted without it. (fixes #387)
+- The dashboard loads several times faster: what each page reads from the database is found by an index instead of by going through whole tables. Issues and pull requests with the same time are listed by number, the higher first. (fixes #401)
+- Opened, Merged, Closed and the merge rate are right at once after a restart, not only after the first check has finished. (fixes #221)
 - Without a network, a check fails within about a second for each request instead of about 14: a refused connection is not tried again, and when there is no way to GitHub it is tried once more. (fixes #325)
 - The address of a next page, and a redirect, are followed only on the server that was asked. (fixes #388)
 - The board reads up to 200 of your open pull requests instead of 50, and `/health` says when a list that should be whole was cut. (#393)

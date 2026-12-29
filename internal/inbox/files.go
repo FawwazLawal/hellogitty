@@ -15,13 +15,16 @@ const KindFileOverlap = "pr_file_overlap"
 // change. The entry keeps its id while the pair lasts. It is high priority when the change deleted
 // or renamed a shared file, or when it has landed and GitHub reports that your pull request, in
 // conflicts by overlap.Key, no longer merges. What overlapped already when the check was switched
-// on is left out, unless it removed a shared file.
+// on is left out, unless it removed a shared file, and does not count against the few that are shown.
 func WithFileOverlaps(entries []Entry, pairs []overlap.Pair, conflicts map[string]bool) []Entry {
-	out := entries
+	var news []overlap.Pair
 	for _, p := range pairs {
-		if p.Quiet && !p.Gone {
-			continue
+		if !p.Quiet || p.Gone {
+			news = append(news, p)
 		}
+	}
+	out := entries
+	for _, p := range overlap.First(news) {
 		e := Entry{ID: "hg-" + slug(p.Repo) + "-" + strconv.Itoa(p.Number) + "-" + strings.ToLower(p.Signal), Kind: KindFileOverlap,
 			Repo: p.Repo, Number: p.Number, URL: p.URL, Actor: p.Actor, OccurredAt: p.OccurredAt.UTC(), Summary: p.Summary}
 		if p.Gone || p.Landed && conflicts[overlap.Key(p.Repo, p.Number)] {

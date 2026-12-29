@@ -118,12 +118,61 @@ CREATE TABLE IF NOT EXISTS our_comments (
     commented_at DATETIME NOT NULL,
     UNIQUE(repo_id, issue_number)
 );
+
+CREATE TABLE IF NOT EXISTS kept (
+    name        TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    kept_at     DATETIME NOT NULL
+);
+
+-- One index for each read a page makes on every load. Without them each of those reads goes through
+-- the whole table, texts included. They hold the order, so the first rows are found at once.
+CREATE INDEX IF NOT EXISTS issues_by_repo ON issues(repo_id, created_at DESC, number DESC, labels, assignees) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS issues_by_created ON issues(created_at DESC, number DESC) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS issues_by_updated ON issues(updated_at DESC, number DESC) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS pulls_denied ON pull_requests(repo_id, closed_at DESC, number DESC, author_association, title, closing_comment, review_verdict)
+    WHERE merged = 0 AND state = 'closed';
+CREATE INDEX IF NOT EXISTS pulls_by_end ON pull_requests(repo_id, COALESCE(merged_at, closed_at) DESC, number DESC) WHERE state = 'closed';
 `
 
-// schemaVersion goes up whenever schema gains a table, so an existing database runs the schema
+// The reads a page makes on every load, each served by an index of the schema. Where two rows have
+// the same time the higher number comes first.
+const (
+	openCountsSQL = `SELECT
+				COUNT(*),
+				COALESCE(SUM(CASE WHEN lower(labels) LIKE '%good first issue%' OR lower(labels) LIKE '%good-first-issue%'
+					OR lower(labels) LIKE '%good_first_issue%' THEN 1 ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN assignees IS NULL OR assignees = '[]' THEN 1 ELSE 0 END), 0)
+			FROM issues WHERE repo_id = ? AND state = 'open'`
+	newestIssuesSQL = `SELECT number, title, COALESCE(labels, '[]'), COALESCE(assignees, '[]'), COALESCE(claim_signal, ''), created_at
+		FROM issues WHERE repo_id = ? AND state = 'open' ORDER BY created_at DESC, number DESC LIMIT ?`
+	deniedPRsSQL = `SELECT number, COALESCE(title, ''), COALESCE(author_association, ''),
+			COALESCE(closing_comment, ''), COALESCE(review_verdict, ''), closed_at
+		FROM pull_requests WHERE repo_id = ? AND merged = 0 AND state = 'closed'
+			AND author_association IN ` + outsideAssociations + `
+		ORDER BY closed_at DESC, number DESC`
+	latestClosedSQL = `SELECT number, title, COALESCE(merged, 0), COALESCE(merged_at, closed_at), COALESCE(author_association, '')
+		FROM pull_requests WHERE repo_id = ? AND state = 'closed' AND COALESCE(merged_at, closed_at) IS NOT NULL
+		ORDER BY COALESCE(merged_at, closed_at) DESC, number DESC LIMIT ?`
+	recentIssuesSQL = `SELECT r.owner || '/' || r.name, i.number, i.title, COALESCE(i.labels, '[]'), COALESCE(i.assignees, '[]'),
+		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
+		WHERE i.state = 'open' AND i.created_at >= ? ORDER BY i.created_at DESC, i.number DESC`
+	topIssuesSQL = `SELECT r.owner || '/' || r.name, i.number, i.title, COALESCE(i.labels, '[]'), COALESCE(i.assignees, '[]'),
+		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
+		WHERE i.state = 'open' AND r.status = 'active' ORDER BY i.updated_at DESC, i.number DESC LIMIT ?`
+	countIssuesSQL = `SELECT COUNT(*) FROM issues i JOIN repos r ON r.id = i.repo_id
+		WHERE i.state = 'open' AND r.status = 'active' AND i.updated_at >= ?`
+	pageIssuesSQL = `SELECT r.owner || '/' || r.name, i.number, i.title, COALESCE(i.labels, '[]'), COALESCE(i.assignees, '[]'),
+		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
+		WHERE i.state = 'open' AND r.status = 'active' AND i.updated_at >= ?
+		ORDER BY i.updated_at DESC, i.number DESC LIMIT ? OFFSET ?`
+)
+
+// schemaVersion goes up whenever schema gains a table or an index, so an existing database runs the schema
 // again; every statement in it is CREATE ... IF NOT EXISTS. 2 added first_seen and overlap; 3 added
-// ack; 4 added repo_choice; 5 added cross_references; 6 added our_comments.
-const schemaVersion = 6
+// ack; 4 added repo_choice; 5 added cross_references; 6 added our_comments; 7 added kept;
+// 8 added the indexes.
+const schemaVersion = 8
 
 type Store struct {
 	db *sql.DB
@@ -468,9 +517,7 @@ type RecentIssue struct {
 
 // RecentIssues lists open issues in tracked repositories opened since the given time, newest first.
 func (s *Store) RecentIssues(since time.Time) ([]RecentIssue, error) {
-	rows, err := s.db.Query(`SELECT r.owner || '/' || r.name, i.number, i.title, COALESCE(i.labels, '[]'), COALESCE(i.assignees, '[]'),
-		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
-		WHERE i.state = 'open' AND i.created_at >= ? ORDER BY i.created_at DESC`, ts(&since))
+	rows, err := s.db.Query(recentIssuesSQL, ts(&since))
 	if err != nil {
 		return nil, err
 	}
@@ -493,9 +540,7 @@ func (s *Store) RecentIssues(since time.Time) ([]RecentIssue, error) {
 
 // TopOpenIssues lists the n most recently updated open issues across tracked repositories.
 func (s *Store) TopOpenIssues(n int) ([]RecentIssue, error) {
-	rows, err := s.db.Query(`SELECT r.owner || '/' || r.name, i.number, i.title, COALESCE(i.labels, '[]'), COALESCE(i.assignees, '[]'),
-		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
-		WHERE i.state = 'open' AND r.status = 'active' ORDER BY i.updated_at DESC LIMIT ?`, n)
+	rows, err := s.db.Query(topIssuesSQL, n)
 	if err != nil {
 		return nil, err
 	}
@@ -520,15 +565,11 @@ func (s *Store) TopOpenIssues(n int) ([]RecentIssue, error) {
 // issues for the requested page and the total count of issues in the window.
 func (s *Store) PageOpenIssues(since time.Time, offset, limit int) ([]RecentIssue, int, error) {
 	var total int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM issues i JOIN repos r ON r.id = i.repo_id
-		WHERE i.state = 'open' AND r.status = 'active' AND i.updated_at >= ?`, ts(&since)).Scan(&total)
+	err := s.db.QueryRow(countIssuesSQL, ts(&since)).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT r.owner || '/' || r.name, i.number, i.title, COALESCE(i.labels, '[]'), COALESCE(i.assignees, '[]'),
-		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
-		WHERE i.state = 'open' AND r.status = 'active' AND i.updated_at >= ?
-		ORDER BY i.updated_at DESC LIMIT ? OFFSET ?`, ts(&since), limit, offset)
+	rows, err := s.db.Query(pageIssuesSQL, ts(&since), limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -565,7 +606,7 @@ func (s *Store) SearchOpenIssues(since time.Time, q string, offset, limit int) (
 		COALESCE(i.claim_signal, ''), i.created_at FROM issues i JOIN repos r ON r.id = i.repo_id
 		WHERE i.state = 'open' AND r.status = 'active' AND i.updated_at >= ?
 		AND (LOWER(i.title) LIKE LOWER(?) OR CAST(i.number AS TEXT) LIKE ? OR LOWER(r.owner || '/' || r.name) LIKE LOWER(?))
-		ORDER BY i.updated_at DESC LIMIT ? OFFSET ?`, ts(&since), like, like, like, limit, offset)
+		ORDER BY i.updated_at DESC, i.number DESC LIMIT ? OFFSET ?`, ts(&since), like, like, like, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -588,8 +629,7 @@ func (s *Store) SearchOpenIssues(since time.Time, q string, offset, limit int) (
 
 // newestIssues lists a repository's newest open issues.
 func (s *Store) newestIssues(r Repo, n int) ([]RecentIssue, error) {
-	rows, err := s.db.Query(`SELECT number, title, COALESCE(labels, '[]'), COALESCE(assignees, '[]'), COALESCE(claim_signal, ''), created_at
-		FROM issues WHERE repo_id = ? AND state = 'open' ORDER BY created_at DESC LIMIT ?`, r.ID, n)
+	rows, err := s.db.Query(newestIssuesSQL, r.ID, n)
 	if err != nil {
 		return nil, err
 	}
@@ -612,9 +652,7 @@ func (s *Store) newestIssues(r Repo, n int) ([]RecentIssue, error) {
 
 // latestClosed lists a repository's most recently merged or closed pull requests.
 func (s *Store) latestClosed(repoID int64, n int) ([]ClosedPR, error) {
-	rows, err := s.db.Query(`SELECT number, title, COALESCE(merged, 0), COALESCE(merged_at, closed_at), COALESCE(author_association, '')
-		FROM pull_requests WHERE repo_id = ? AND state = 'closed' AND COALESCE(merged_at, closed_at) IS NOT NULL
-		ORDER BY COALESCE(merged_at, closed_at) DESC LIMIT ?`, repoID, n)
+	rows, err := s.db.Query(latestClosedSQL, repoID, n)
 	if err != nil {
 		return nil, err
 	}
@@ -630,6 +668,30 @@ func (s *Store) latestClosed(repoID int64, n int) ([]ClosedPR, error) {
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Keep stores value as JSON under name, in place of what was there, so that it outlives a restart.
+func (s *Store) Keep(name string, value any, at time.Time) error {
+	b, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO kept (name, value, kept_at) VALUES (?, ?, ?)
+		ON CONFLICT(name) DO UPDATE SET value = excluded.value, kept_at = excluded.kept_at`, name, string(b), ts(&at))
+	return err
+}
+
+// Kept reads what Keep stored under name into value; false when there is nothing.
+func (s *Store) Kept(name string, value any) (bool, error) {
+	var b string
+	err := s.db.QueryRow(`SELECT value FROM kept WHERE name = ?`, name).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, json.Unmarshal([]byte(b), value)
 }
 
 // Ack records that an item was acknowledged. Acknowledging it again keeps the first time.
@@ -886,12 +948,7 @@ func (s *Store) Report(deniedLimit int) ([]RepoReport, error) {
 	out := make([]RepoReport, 0, len(repos))
 	for _, r := range repos {
 		rr := RepoReport{Repo: r}
-		err := s.db.QueryRow(`SELECT
-				COUNT(*),
-				COALESCE(SUM(CASE WHEN lower(labels) LIKE '%good first issue%' OR lower(labels) LIKE '%good-first-issue%'
-					OR lower(labels) LIKE '%good_first_issue%' THEN 1 ELSE 0 END), 0),
-				COALESCE(SUM(CASE WHEN assignees IS NULL OR assignees = '[]' THEN 1 ELSE 0 END), 0)
-			FROM issues WHERE repo_id = ? AND state = 'open'`, r.ID).
+		err := s.db.QueryRow(openCountsSQL, r.ID).
 			Scan(&rr.OpenIssuesTotal, &rr.OpenIssuesGFI, &rr.OpenIssuesUnassigned)
 		if err != nil {
 			return nil, err
@@ -966,11 +1023,7 @@ func MergedElsewhere(closingComment string) bool {
 // deniedPRs returns the most recent denied outside PRs (up to limit) and the total count,
 // leaving out PRs whose closing comment says they were merged by hand.
 func (s *Store) deniedPRs(repoID int64, limit int) ([]DeniedPR, int, error) {
-	rows, err := s.db.Query(`SELECT number, COALESCE(title, ''), COALESCE(author_association, ''),
-			COALESCE(closing_comment, ''), COALESCE(review_verdict, ''), closed_at
-		FROM pull_requests WHERE repo_id = ? AND merged = 0 AND state = 'closed'
-			AND author_association IN `+outsideAssociations+`
-		ORDER BY closed_at DESC`, repoID)
+	rows, err := s.db.Query(deniedPRsSQL, repoID)
 	if err != nil {
 		return nil, 0, err
 	}
