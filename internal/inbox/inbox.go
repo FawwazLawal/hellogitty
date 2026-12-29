@@ -177,15 +177,18 @@ func dropOwnDone(entries []Entry, login string) []Entry {
 	}
 	out := entries[:0]
 	for _, e := range entries {
-		if e.Move == work.MoveDone {
-			owner, _, _ := strings.Cut(e.Repo, "/")
-			if strings.EqualFold(owner, login) {
-				continue
-			}
+		if e.Move == work.MoveDone && ownRepo(e.Repo, login) {
+			continue
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// ownRepo reports whether login owns repo ("owner/name").
+func ownRepo(repo, login string) bool {
+	owner, _, _ := strings.Cut(repo, "/")
+	return strings.EqualFold(owner, login)
 }
 
 // WithOverlaps adds what the overlap watcher reported, for the issues it is still watching: one
@@ -527,7 +530,8 @@ func benign(label string) bool {
 
 // labelEntries reports each label on a pull request of yours that isn't known to be benign, one
 // entry per label, for as long as the label stays. A label you added yourself is not reported: it
-// is your own action, not news. A label whose author is unknown still is.
+// is your own action, not news. A label whose author is unknown still
+// is, unless the repository is yours.
 func labelEntries(it work.Item, login string, seen FirstSeen) []Entry {
 	var out []Entry
 	base := "hg-" + slug(it.Repo) + "-" + strconv.Itoa(it.Number) + "-label-"
@@ -537,8 +541,8 @@ func labelEntries(it work.Item, login string, seen FirstSeen) []Entry {
 		}
 		id := base + strings.Trim(nonWord.ReplaceAllString(strings.ToLower(l), "-"), "-")
 		ev, known := it.LabeledBy[l]
-		if login != "" && strings.EqualFold(ev.Actor, login) {
-			continue
+		if login != "" && (strings.EqualFold(ev.Actor, login) || ev.Actor == "" && ownRepo(it.Repo, login)) {
+			continue // your own label; in your own repository, one with no name on it is taken for yours
 		}
 		when := ev.At
 		if !known || when.IsZero() {
@@ -547,6 +551,8 @@ func labelEntries(it work.Item, login string, seen FirstSeen) []Entry {
 		summary := "Labelled \u201c" + l + "\u201d"
 		if ev.Actor != "" {
 			summary += " by @" + ev.Actor
+		} else {
+			summary += " (who added it is not known)"
 		}
 		if it.State == "CLOSED" {
 			summary += " (now closed without merging)"

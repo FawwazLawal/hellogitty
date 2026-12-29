@@ -5,6 +5,10 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ## Unreleased
 
+### Fixed
+
+- A label you added yourself is no longer reported at high priority once ten newer label events have come after it. In your own repositories a label with no name on it is taken for yours; elsewhere it says who added it is not known. (#379)
+
 ## v0.2.0 (47) · Black Bombay (baby) · 2026-12-13
 
 Tag `v0.2.47`.

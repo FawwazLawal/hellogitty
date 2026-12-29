@@ -54,8 +54,10 @@ const fragDetail = `fragment detail on PullRequest {
       ... on StatusContext { context state description createdAt } } } } } } }
 }`
 
+// The events are how the board knows who added a label and who closed the pull request. A label is
+// often older than the last few moves of the others, so this asks for as many as GitHub gives at once.
 const fragMine = `fragment mine on PullRequest {
-  events: timelineItems(last: 10, itemTypes: [CLOSED_EVENT, LABELED_EVENT]) { nodes { __typename
+  events: timelineItems(last: 100, itemTypes: [CLOSED_EVENT, LABELED_EVENT]) { nodes { __typename
     ... on ClosedEvent { createdAt actor { login } }
     ... on LabeledEvent { createdAt actor { login } label { name } } } }
 }`
