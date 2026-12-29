@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -697,8 +698,22 @@ func runState(status, conclusion string) (state string, stopped bool) {
 	return CheckFailed, false
 }
 
+// reviews is every review of the pull request the board fetched, whoever wrote it. On your own open
+// pull requests that is the last ten: the detail fragment names them botReviews, but asks for all
+// authors. Anywhere else it is only the newest one. Reading just the newest loses a review as soon
+// as another follows it, and any reply of yours on a line of the code is a review too.
+func (n node) reviews() []comment {
+	out := n.BotReviews.Nodes
+	for _, r := range n.Reviews.Nodes {
+		if !slices.ContainsFunc(out, func(c comment) bool { return c.URL == r.URL }) {
+			out = append(out[:len(out):len(out)], r)
+		}
+	}
+	return out
+}
+
 // recent lists every comment and review from someone else that the board fetched: the last three
-// comments, the latest review, and the opening comment of each unresolved review thread. Your own
+// comments, the reviews, and the opening comment of each unresolved review thread. Your own
 // words and bot comments on the conversation are left out. It feeds the inbox file, so nothing here costs another request.
 func recent(n node, threads []Thread, login string) []Activity {
 	var out []Activity
@@ -709,7 +724,7 @@ func recent(n node, threads []Thread, login string) []Activity {
 				AuthorAssociation: c.AuthorAssociation})
 		}
 	}
-	for _, c := range n.Reviews.Nodes {
+	for _, c := range n.reviews() {
 		if mine(c.Author) || c.Submitted == nil || c.State == "PENDING" || (c.State == "COMMENTED" && strings.TrimSpace(c.Body) == "") {
 			continue
 		}
@@ -756,7 +771,7 @@ func latest(n node) *Activity {
 	for _, c := range n.Comments.Nodes {
 		consider(c, false)
 	}
-	for _, c := range n.Reviews.Nodes {
+	for _, c := range n.reviews() {
 		consider(c, true)
 	}
 	return best
