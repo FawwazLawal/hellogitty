@@ -41,6 +41,25 @@ describe('the dashboard', () => {
   })
 })
 
+describe('the lists of issues on the dashboard', () => {
+  const issues = (canWatch: boolean) => ({ total: 1, page: 1, pages: 1, query: '', canWatch, issues: [{ number: 7, title: 'a crash', url: '#', repo: 'a/one', ago: '', agoTitle: '', labels: [], watched: false, k: 'a/one#7', search: '' }] })
+  const answer = (canWatch: boolean) => vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.startsWith('/issues')) throw new Error('no server in this test')
+    return { ok: true, status: 200, json: async () => issues(canWatch) }
+  }))
+
+  it('have the eye where this build can watch, and none where it cannot', async () => {
+    answer(true)
+    const first = open('/')
+    expect(await screen.findByRole('button', { name: 'Watch a/one#7' })).toBeDefined()
+    first.unmount()
+    answer(false)
+    open('/')
+    expect(await screen.findByText('a crash')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Watch a/one#7' })).toBeNull()
+  })
+})
+
 describe('any other page', () => {
   it('leaves the panel keys alone: they would change a dashboard nobody is looking at', () => {
     open('/work')

@@ -40,6 +40,11 @@ describe('a view is an address', () => {
     expect(address()).toBe('/work?group=them')
   })
 
+  it('Your work: a group it does not know opens as usual', () => {
+    open(WorkPage, '/work?group=bogus')
+    expect(on('Work groups')).toEqual([expect.stringMatching(/^Waiting on you/)])
+  })
+
   it('Tracked repos: health, sort and search', () => {
     open(ReposPage, '/repos?health=SLOW&sort=gfi&q=lamp')
     const [health, sort] = screen.getAllByRole('combobox') as HTMLSelectElement[]
@@ -98,5 +103,14 @@ describe('a view is an address', () => {
     expect(address()).toBe('/issues?q=x&repo=b%2Ftwo')
     fireEvent.change(filter, { target: { value: '' } })
     expect(address()).toBe('/issues?q=x')
+  })
+})
+
+describe('the search box of each page', () => {
+  it.each([['/work', WorkPage], ['/issues', IssuesPage], ['/repos', ReposPage], ['/your-repos', YourReposPage], ['/conversations', ConversationsPage]] as const)('%s: "/" goes to it', (path, Page) => {
+    open(Page, path)
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.keyDown(document.body, { key: '/' })
+    expect(document.activeElement).toBe(box())
   })
 })

@@ -72,4 +72,9 @@ describe('PipelinePage', () => {
     press(/^Last activity/)
     expect([listed(), column.getAttribute('aria-sort'), location.search]).toEqual(['15', 'ascending', '?dir=asc'])
   })
+
+  it('an address with a state and a part shows the part, and presses what is shown', async () => {
+    await open('/pipeline?state=merged&show=conflicts')
+    expect([listed(), on()]).toEqual(['1', ['Conflicts1', 'Open2']])
+  })
 })
