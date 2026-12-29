@@ -30,14 +30,19 @@ func TestFailedChecksSayWhy(t *testing.T) {
 		Checks struct {
 			Failed []AlertFailedRepo `json:"failed"`
 		} `json:"checks"`
+		Poll struct {
+			Failed []AlertFailedRepo `json:"failedRepos"`
+		} `json:"poll"`
 	}
 	if err := json.Unmarshal([]byte(body), &doc); err != nil || code != http.StatusOK {
 		t.Fatalf("status %d, %v", code, err)
 	}
-	if !slices.Equal(doc.Checks.Failed, want) {
-		t.Errorf("got  %+v\nwant %+v", doc.Checks.Failed, want)
-	}
 	// The data lists the failures twice, for two pages.
+	for page, got := range map[string][]AlertFailedRepo{"failed checks": doc.Checks.Failed, "old data": doc.Poll.Failed} {
+		if !slices.Equal(got, want) {
+			t.Errorf("for the page about %s:\ngot  %+v\nwant %+v", page, got, want)
+		}
+	}
 	if n := strings.Count(body, `"errorRaw"`); n != 2*len(want) {
 		t.Errorf("errorRaw is there %d times; want it on each of the %d rows, empty or not", n, 2*len(want))
 	}
