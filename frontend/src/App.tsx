@@ -390,6 +390,8 @@ export default function App() {
     worse than an empty panel, for the same reason the repository table was.
   */
   const pipeline = answered ? toPipelineView(dashboard.data.pipeline, dashboard.data.repoTotals.repoCount) : DASHBOARD.pipeline
+  // Never on the sample: its rows are nobody's work.
+  const dismiss = answered ? { token: session.data?.token } : undefined
   const work = answered ? toWorkView(dashboard.data.work) : DASHBOARD.work
   const conversations = answered
     ? { quiet: dashboard.data.conversations.quiet, total: dashboard.data.conversations.total }
@@ -464,9 +466,9 @@ export default function App() {
             carry a data attribute the CSS reads to hide the body.
           */
           const panels: Partial<Record<PanelId, ReactNode>> = {
-            'your-work': <YourWorkPanel work={work} user={answered ? dashboard.data.work.login : DASHBOARD.user} />,
+            'your-work': <YourWorkPanel work={work} user={answered ? dashboard.data.work.login : DASHBOARD.user} dismiss={dismiss} />,
             conversations: <ConversationsPanel data={conversations} />,
-            'your-repos': answered ? <YourReposPanel work={dashboard.data.work} /> : null,
+            'your-repos': answered ? <YourReposPanel work={dashboard.data.work} dismiss={dismiss} /> : null,
             tracked: <TrackedRepos repos={repos} totals={repoTotals} asOf={asOf} />,
             feed: feed.data ? <FeedPanel rows={feed.data.rows} known={feed.data.known} /> : null,
             watched: answered ? <WatchedPanel rows={dashboard.data.watched} watch={watch} /> : null,

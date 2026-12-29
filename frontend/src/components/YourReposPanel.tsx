@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FolderGit2, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import type { WorkFromApi, WorkItemFromApi } from '../data/dashboard'
+import type { DismissControl } from '../data/work'
+import { useDismiss } from './Dismiss'
 
 /**
  * Your repositories — PRs, issues and notifications in repos the owner
@@ -22,8 +24,9 @@ import type { WorkFromApi, WorkItemFromApi } from '../data/dashboard'
  * answer, and the panel says so.
  */
 
-export function YourReposPanel({ work }: { work: WorkFromApi }) {
+export function YourReposPanel({ work, dismiss }: { work: WorkFromApi; dismiss?: DismissControl }) {
   const [showAll, setShowAll] = useState(false)
+  const { list, button, note } = useDismiss(dismiss, work.items)
 
   if (!work.known) {
     return (
@@ -66,7 +69,7 @@ export function YourReposPanel({ work }: { work: WorkFromApi }) {
         </button>
       </PanelHeader>
 
-      <div className="px-4 py-3">
+      <div className="px-4 py-3" ref={list} tabIndex={-1} style={{ outlineOffset: '-2px' }}>
         {display.length === 0 ? (
           <p className="text-[12px]" style={{ color: 'var(--hg-text-muted)' }}>
             {mine.length === 0 ? (
@@ -89,10 +92,11 @@ export function YourReposPanel({ work }: { work: WorkFromApi }) {
         ) : (
           <ul className="flex flex-col gap-1.5">
             {display.map((i) => (
-              <WorkRow key={i.key} i={i} />
+              <WorkRow key={i.key} i={i} dismiss={button(i)} />
             ))}
           </ul>
         )}
+        {note}
 
         <p
           className="mt-3 text-[11px]"
@@ -106,7 +110,7 @@ export function YourReposPanel({ work }: { work: WorkFromApi }) {
   )
 }
 
-function WorkRow({ i }: { i: WorkItemFromApi }) {
+function WorkRow({ i, dismiss }: { i: WorkItemFromApi; dismiss: ReactNode }) {
   const level = i.level === 'caution'
   return (
     <li className="flex items-start gap-2 text-[12px]">
@@ -141,6 +145,7 @@ function WorkRow({ i }: { i: WorkItemFromApi }) {
           {typeof i.number === 'number' ? ` #${i.number}` : ''} · {i.ago} · {i.why}
         </span>
       </div>
+      {dismiss}
     </li>
   )
 }

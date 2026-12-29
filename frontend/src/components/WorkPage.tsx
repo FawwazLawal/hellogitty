@@ -1,11 +1,13 @@
 import { useMemo, useRef } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAddressState } from '../hooks/useAddressState'
 import { Briefcase, AlertTriangle, ExternalLink, Undo2 } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { useSession } from '../data/settings'
+import { useWorkMark } from '../data/work'
+import { useDismiss } from './Dismiss'
 import { SlashHint } from './SlashHint'
 import { useSearchShortcut } from '../lib/shortcuts'
 
@@ -72,27 +74,6 @@ function useWork() {
   })
 }
 
-/** Restore a dismissed item, through the endpoint the templated page uses. */
-function useRestore(token: string | undefined) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (key: string) => {
-      if (!token) throw new Error('this session cannot restore items')
-      const res = await fetch('/work/restore', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json', 'X-HelloGitty-Token': token },
-        body: JSON.stringify({ key }),
-      })
-      if (!res.ok) throw new Error(`It could not be restored: ${(await res.text()).trim() || `the server answered ${res.status}`}`)
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['work'] })
-      void qc.invalidateQueries({ queryKey: ['dashboard'] })
-    },
-  })
-}
-
 type Group = 'you' | 'them' | 'done' | 'dismissed'
 
 const GROUPS: { id: Group; label: string; hint: string }[] = [
@@ -108,7 +89,7 @@ export function WorkPage() {
   useSearchShortcut(searchBox)
   const q = useWork()
   const session = useSession()
-  const restore = useRestore(session.data?.token)
+  const restore = useWorkMark(session.data?.token, 'restore')
   const [group, setGroup] = useAddressState<Group>('group', 'you', GROUPS.map((g) => g.id))
   const [search, setSearch] = useAddressState<string>('q', '')
 
@@ -125,6 +106,8 @@ export function WorkPage() {
         String(r.number).includes(needle),
     )
   }, [d, group, search])
+
+  const dismiss = useDismiss(group === 'dismissed' ? undefined : { token: session.data?.token }, rows)
 
   return (
     <main className="min-w-0 overflow-x-hidden px-4 pb-24 pt-4">
@@ -218,6 +201,7 @@ export function WorkPage() {
           </p>
         )}
 
+        <div ref={dismiss.list} tabIndex={-1} style={{ outlineOffset: '-2px' }}>
         <ul>
           {rows.map((r) => (
             <li key={r.key} className="border-b px-4 py-2.5 last:border-b-0" style={{ borderColor: 'var(--hg-line)' }}>
@@ -253,7 +237,7 @@ export function WorkPage() {
                   {group === 'dismissed' && session.data?.token && (
                     <button
                       type="button"
-                      onClick={() => restore.mutate(r.key)}
+                      onClick={() => restore.mutate(r)}
                       disabled={restore.isPending}
                       className="flex items-center gap-1 border px-2 py-1 text-[11px] disabled:opacity-50"
                       style={{ borderColor: 'var(--hg-line-strong)', color: 'var(--hg-text)' }}
@@ -262,11 +246,14 @@ export function WorkPage() {
                       Restore{' '}<span className="sr-only">{r.title}</span>
                     </button>
                   )}
+                  {dismiss.button(r)}
                 </div>
               </div>
             </li>
           ))}
         </ul>
+        </div>
+        <div className="px-4 pb-2 empty:hidden">{dismiss.note}</div>
       </Panel>
     </main>
   )
