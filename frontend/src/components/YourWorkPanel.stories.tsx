@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { YourWorkPanel } from './YourWorkPanel'
 import { DASHBOARD, WorkItem as WorkItemSchema } from '../fixtures/dashboard'
 import { ThreeIdentities } from '../../.storybook/ThreeIdentities'
@@ -7,6 +8,8 @@ const meta: Meta<typeof YourWorkPanel> = {
   title: 'Signature/YourWorkPanel',
   component: YourWorkPanel,
   parameters: { layout: 'padded' },
+  // Dismiss reads the lists again when it is done.
+  decorators: [(Story) => <QueryClientProvider client={new QueryClient()}><Story /></QueryClientProvider>],
 }
 export default meta
 type Story = StoryObj<typeof YourWorkPanel>

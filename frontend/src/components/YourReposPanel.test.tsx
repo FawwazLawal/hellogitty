@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { YourReposPanel } from './YourReposPanel'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import type { WorkFromApi, WorkItemFromApi } from '../data/dashboard'
 
 function renderInTheme(ui: React.ReactElement) {
-  return render(<ThemeProvider>{ui}</ThemeProvider>)
+  return render(<QueryClientProvider client={new QueryClient()}><ThemeProvider>{ui}</ThemeProvider></QueryClientProvider>)
 }
 
 const item = (over: Partial<WorkItemFromApi> = {}): WorkItemFromApi => ({

@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react'
 import { Inbox, AlertTriangle } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import type { DashboardData, WorkItem } from '../fixtures/dashboard'
+import type { DismissControl } from '../data/work'
+import { useDismiss } from './Dismiss'
 import { useLiveClock } from '../data/clock'
 import { relativeAgo } from './DashboardFooter'
 
@@ -47,11 +50,14 @@ import { relativeAgo } from './DashboardFooter'
 export function YourWorkPanel({
   work,
   user,
+  dismiss,
 }: {
   work: DashboardData['work'] & { refreshedAt?: string }
   /** Empty when the server did not say whose board it is. */
   user: string
+  dismiss?: DismissControl
 }) {
+  const { list, button, note } = useDismiss(dismiss, work.items)
   const now = useLiveClock()
   const at = work.refreshedAt ? new Date(work.refreshedAt) : null
   const refreshed = at && !Number.isNaN(at.getTime()) ? relativeAgo(now, at) : null
@@ -113,17 +119,20 @@ export function YourWorkPanel({
           <span>Updated</span>
         </div>
 
-        <ul className="divide-y" style={{ borderColor: 'var(--hg-line)' }}>
-          {work.items.map((item) => (
-            <WorkRow key={item.id} item={item} />
-          ))}
-        </ul>
+        <div ref={list} tabIndex={-1} style={{ outlineOffset: '-2px' }}>
+          <ul className="divide-y" style={{ borderColor: 'var(--hg-line)' }}>
+            {work.items.map((item) => (
+              <WorkRow key={item.id} item={item} dismiss={button(item)} />
+            ))}
+          </ul>
+        </div>
+        {note}
       </div>
     </Panel>
   )
 }
 
-function WorkRow({ item }: { item: WorkItem }) {
+function WorkRow({ item, dismiss }: { item: WorkItem; dismiss: ReactNode }) {
   return (
     <li
       className="grid grid-cols-[auto_1fr_auto] items-start gap-x-3 gap-y-1 border-b py-2.5 last:border-b-0"
@@ -174,6 +183,7 @@ function WorkRow({ item }: { item: WorkItem }) {
         )}
       </div>
 
+      <div className="flex items-start gap-1">
       <time
         dateTime={item.updatedAt}
         title={item.updatedAt}
@@ -182,6 +192,8 @@ function WorkRow({ item }: { item: WorkItem }) {
       >
         {item.updated || '—'}
       </time>
+      {dismiss}
+      </div>
     </li>
   )
 }

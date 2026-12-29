@@ -7,6 +7,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Added
 
+- Your work and Your repositories have Dismiss on each row, with Undo. (#285)
 - Collapse all sits beside Layout; Settings gains a layout choice and a keyboard shortcuts switch, and shortcuts no longer act on the dashboard from other pages (#286, #300, #301).
 - `/` goes to the search box on every page that has one, and shows it (#291).
 - Issues can be watched from the Issues page and the dashboard's lists; the Issues page has its number and label columns and repository filter again (#289, #292).
@@ -17,6 +18,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Fixed
 
+- Restore on Your work brings the item back; before, it was accepted and nothing happened.
 - The dashboard shows live figures only: Restore on Your work works again, tracked repositories and your work say when they last moved by the server's own time, and the top names the running build. (part of #411)
 - The list of failed checks names each repository with its owner and links to its page, shows its own reason when two have the same name, and says in plain words when GitHub refused a request or had a server error. (#410)
 - The page about failed checks says what went wrong in plain words, with GitHub's own text beside it, and gives the reason for a failed search or refresh too. The older version of that page broke off at the first failure. (part of #298)

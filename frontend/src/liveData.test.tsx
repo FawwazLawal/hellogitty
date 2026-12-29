@@ -13,7 +13,8 @@ const NOW = new Date('2026-12-28T20:00:00Z')
 const repo = (name: string, over = {}) => ({
   owner: 'acme', name, url: '#', health: 'ACTIVE', stages: [], gate: '', polled: true, inPipeline: false, open: 3, goodFirst: 0, unassigned: 0, watching: 0, turnedDown: 0, newCount: 0, ageKnown: true, ageDays: 0, ...over,
 })
-const item = (n: number, over = {}) => ({ key: `acme/one#${n}`, kind: 'pr', repo: 'acme/one', number: n, title: `change ${n}`, url: '#', why: '', ago: 'Yesterday 14:05', agoTitle: '2026-12-27 14:05Z', level: '', yourMove: true, status: '', ...over })
+/** `key` as the server writes it (work.go, toRow): not the name its dismiss and restore routes take. */
+const item = (n: number, over = {}) => ({ key: `acme/one-${n}`, kind: 'pr', repo: 'Acme/One', number: n, title: `change ${n}`, url: '#', why: '', ago: 'Yesterday 14:05', agoTitle: '2026-12-27 14:05Z', level: '', yourMove: true, status: '', ...over })
 const dashboard = (work = {}) => ({
   generatedAt: '2026-12-28T19:30:00Z', version: 'v9.9.9 (1)', stageHeads: [], watched: [], repoTotals: { newCount: 2, repoCount: 3 },
   kpis: [{ id: 'needs', value: 6, label: 'Needs you', sublabel: '', known: true }],
@@ -139,5 +140,105 @@ describe('Restore on Your work', () => {
     open('/work?group=dismissed', WorkPage)
     fireEvent.click(await screen.findByRole('button', { name: 'Restore change 9' }))
     expect((await screen.findByRole('alert')).textContent).toBe('It could not be restored: the database is locked')
+  })
+})
+
+/** The server as it behaves: a name it does not know changes nothing, and it answers 204 all the same. `until` holds its answers back. */
+function boardThatForgets(rows: ReturnType<typeof item>[], until: () => Promise<void> = async () => {}) {
+  const aside = new Set<string>()
+  const named = (r: { repo: string; number: number }) => `${r.repo.toLowerCase()}#${r.number}`
+  const lay = () => {
+    const left = rows.filter((r) => !aside.has(named(r)))
+    docs['/app/api/dashboard.json'] = dashboard({ login: 'Acme', items: left, total: left.length })
+    docs['/app/api/work.json'] = { ...board, you: left.map((r) => ({ ...r, labels: [] })), dismissed: rows.filter((r) => aside.has(named(r))).map((r) => ({ ...r, labels: [] })) }
+  }
+  lay()
+  const plain = fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const res = await plain(url, init)
+    if (init?.method === 'POST') await until()
+    if (init?.method === 'POST' && res.ok) {
+      const key = JSON.parse(String(init.body)).key as string
+      if (url === '/work/dismiss') aside.add(key); else aside.delete(key)
+      lay()
+    }
+    return res
+  }))
+}
+
+describe('Dismiss on your work', () => {
+  const press = async (inside: HTMLElement, name: RegExp) => {
+    const b = await within(inside).findByRole('button', { name })
+    await waitFor(() => expect(b.getAttribute('aria-disabled')).toBeNull())
+    b.focus()
+    fireEvent.click(b)
+  }
+  const panel = async (title: RegExp) => (await screen.findByRole('heading', { name: title })).closest('section')!
+
+  it.each([[/^Your work/], [/^Your repositories/]])('takes a row off the dashboard, keeps the keyboard there, and Undo brings it back: %s', async (title) => {
+    boardThatForgets([item(7), item(8)])
+    open('/')
+    await screen.findAllByText('change 7')
+    const box = await panel(title)
+    await press(box, /^Dismiss Acme\/One#7/)
+    await waitFor(() => expect(screen.queryAllByText('change 7')).toHaveLength(0))
+    expect(posts[0]).toMatchObject({ url: '/work/dismiss', body: { key: 'acme/one#7' } })
+    expect(posts[0].headers['X-HelloGitty-Token']).toBe('a-test-token')
+    expect(screen.getAllByText('change 8').length).toBeGreaterThan(0)
+    expect(document.activeElement).not.toBe(document.body)
+    expect(box.contains(document.activeElement)).toBe(true)
+    expect(screen.getAllByText('acme/one#7')).toHaveLength(1) // said in the panel it was pressed in, and only there
+    await press(box, /^Undo/)
+    await waitFor(() => expect(within(box).getByText('change 7')).toBeDefined())
+    expect(posts[1]).toMatchObject({ url: '/work/restore', body: { key: 'acme/one#7' } })
+    await waitFor(() => expect(within(box).queryByRole('button', { name: /^Undo/ })).toBeNull())
+    expect(box.contains(document.activeElement)).toBe(true)
+  })
+
+  it('works on the page too: the item moves to Dismissed, and Restore there brings it back', async () => {
+    boardThatForgets([item(7), item(8)])
+    open('/work', WorkPage)
+    await press(document.body, /^Dismiss Acme\/One#7/)
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Dismissed ?1$/ })).toBeDefined())
+    expect(screen.queryByText('change 7')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Dismissed ?1$/ }))
+    expect(screen.queryByRole('button', { name: /^Dismiss Acme/ })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore change 7' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Dismissed ?0$/ })).toBeDefined())
+    expect(screen.getByRole('button', { name: /^Waiting on you ?2$/ })).toBeDefined()
+  })
+
+  it('a press while a request is out sends nothing: Dismiss on any row, and Undo', async () => {
+    let answer = () => {}
+    boardThatForgets([item(7), item(8)], () => new Promise<void>((ok) => { answer = ok }))
+    open('/work', WorkPage)
+    const button = (name: RegExp) => screen.getByRole('button', { name })
+    const waits = (name: RegExp) => waitFor(() => expect(button(name).getAttribute('aria-disabled')).toBe('true'))
+    await press(document.body, /^Dismiss Acme\/One#7/)
+    for (const name of [/^Dismiss Acme\/One#7/, /^Dismiss Acme\/One#8/]) { await waits(name); fireEvent.click(button(name)) }
+    await waitFor(() => expect(posts).toHaveLength(1))
+    answer()
+    await press(document.body, /^Undo/)
+    for (const name of [/^Undo/, /^Dismiss Acme\/One#8/]) { await waits(name); fireEvent.click(button(name)) }
+    await waitFor(() => expect(posts).toHaveLength(2))
+    answer()
+    await waitFor(() => expect(button(/^Dismiss Acme\/One#7/).getAttribute('aria-disabled')).toBeNull())
+    expect(posts.map((p) => [p.url, p.body])).toEqual([['/work/dismiss', { key: 'acme/one#7' }], ['/work/restore', { key: 'acme/one#7' }]])
+  })
+
+  it('says why when it could not, and the row stays', async () => {
+    boardThatForgets([item(7)])
+    restored = { status: 500, text: 'the database is locked\n' }
+    open('/work', WorkPage)
+    await press(document.body, /^Dismiss Acme\/One#7/)
+    expect(await screen.findByText('It could not be dismissed: the database is locked')).toBeDefined()
+    expect(screen.getByText('change 7')).toBeDefined()
+  })
+
+  it('the sample has none: nobody can dismiss a row that is not theirs', async () => {
+    delete docs['/app/api/dashboard.json']
+    open('/')
+    await screen.findByText(DASHBOARD.work.items[0].title)
+    expect(screen.queryByRole('button', { name: /^Dismiss / })).toBeNull()
   })
 })
