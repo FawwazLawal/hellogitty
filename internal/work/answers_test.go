@@ -79,19 +79,48 @@ func TestAReactionIsAnAnswer(t *testing.T) {
 		move     string
 		status   string
 	}{
-		"a maintainer to yours":              {[]string{asked, mine(reacted("lead", "User", "THUMBS_UP", 3))}, MoveThem, "@lead reacted \U0001F44D to your comment"},
-		"a passer-by to yours":               {[]string{asked, mine(reacted("someone", "User", "THUMBS_UP", 3))}, MoveThem, waiting},
-		"a bot to yours":                     {[]string{asked, mine(reacted("lead-bot", "User", "THUMBS_UP", 3))}, MoveThem, waiting},
-		"you to your own":                    {[]string{asked, mine(reacted("me", "User", "THUMBS_UP", 3))}, MoveThem, waiting},
-		"you to theirs":                      {[]string{spoken(1, "lead", "MEMBER", 1, "Thanks!", reacted("me", "User", "HEART", 2))}, MoveThem, "You reacted \u2764\uFE0F to @lead's comment"},
-		"a maintainer to another's":          {[]string{spoken(1, "user", "NONE", 1, "Any news?", reacted("lead", "User", "EYES", 2))}, MoveYou, ""},
-		"you to an older one, then they ask": {[]string{spoken(1, "lead", "MEMBER", 1, "Thanks!", reacted("me", "User", "HEART", 4)), spoken(3, "lead", "MEMBER", 3, "And this?", "")}, MoveYou, ""},
+		"a maintainer to yours":                {[]string{asked, mine(reacted("lead", "User", "THUMBS_UP", 3))}, MoveThem, "@lead reacted \U0001F44D to your comment"},
+		"a maintainer to yours, then edits it": {[]string{asked, mine(edited("lead", "User", 4) + reacted("lead", "User", "THUMBS_UP", 3))}, MoveThem, "@lead reacted \U0001F44D to your comment"},
+		"a passer-by to yours":                 {[]string{asked, mine(reacted("someone", "User", "THUMBS_UP", 3))}, MoveThem, waiting},
+		"a bot to yours":                       {[]string{asked, mine(reacted("lead-bot", "User", "THUMBS_UP", 3))}, MoveThem, waiting},
+		"you to your own":                      {[]string{asked, mine(reacted("me", "User", "THUMBS_UP", 3))}, MoveThem, waiting},
+		"you to theirs":                        {[]string{spoken(1, "lead", "MEMBER", 1, "Thanks!", reacted("me", "User", "HEART", 2))}, MoveThem, "You reacted \u2764\uFE0F to @lead's comment"},
+		"a maintainer to another's":            {[]string{spoken(1, "user", "NONE", 1, "Any news?", reacted("lead", "User", "EYES", 2))}, MoveYou, ""},
+		"you to an older one, then they ask":   {[]string{spoken(1, "lead", "MEMBER", 1, "Thanks!", reacted("me", "User", "HEART", 4)), spoken(3, "lead", "MEMBER", 3, "And this?", "")}, MoveYou, ""},
 	} {
 		for search, kind := range map[string]string{"prsOpen": "PullRequest", "issues": "Issue"} {
 			it := boardWith(t, search, kind, `"state": "OPEN"`, c.comments...)
 			if it.Move != c.move || (c.status != "" && it.Status != c.status) {
 				t.Errorf("%s, %s: move %q, %q; want %q, %q", kind, name, it.Move, it.Status, c.move, c.status)
 			}
+		}
+	}
+}
+
+// A bot's reaction answers nothing, even on an issue the bot opened, where a person's would count.
+func TestABotsReactionNeverAnswers(t *testing.T) {
+	for who, status := range map[string]string{"tidy-bot": "You replied; waiting for a response", "opener": "@opener reacted \U0001F44D to your comment"} {
+		b, err := Decode([]byte(fmt.Sprintf(`{"data": {"issues": {"nodes": [{"__typename": "Issue", "number": 5, "url": "https://github.com/up/proj/issues/5", "state": "OPEN",
+			"repository": {"nameWithOwner": "up/proj"}, "author": {"login": %q, "__typename": "User"}, "comments": {"totalCount": 1, "nodes": [%s]}}]}}}`,
+			who, spoken(1, "me", "NONE", 1, "Is this still so?", reacted(who, "User", "THUMBS_UP", 2)))), "me", nil, "", now)
+		if err != nil || len(b.Sent) != 1 {
+			t.Fatalf("board %+v, %v; want one item", b, err)
+		}
+		if it := b.Sent[0]; it.Move != MoveThem || it.Status != status {
+			t.Errorf("opened and answered by %s: move %q, %q; want theirs, %q", who, it.Move, it.Status, status)
+		}
+	}
+}
+
+// The threads a board lists are the ones that block a merge, so a finished pull request has none,
+// though a thread was left open.
+func TestAFinishedPullRequestListsNoOpenThreads(t *testing.T) {
+	const threads = `, "reviewThreads": {"nodes": [{"isResolved": false, "path": "a.go",
+		"comments": {"nodes": [{"author": {"login": "lead", "__typename": "User"}, "body": "Why?", "createdAt": "2026-10-17T01:00:00Z", "url": "https://github.com/up/proj/pull/5#discussion_r1"}]}}]}`
+	for state, want := range map[string]int{"OPEN": 1, "MERGED": 0, "CLOSED": 0} {
+		it := boardWith(t, "prsOpen", "PullRequest", fmt.Sprintf(`"state": %q, "closedAt": %q%s`, state, clock(5), threads))
+		if len(it.Threads) != want {
+			t.Errorf("%s: %d open threads; want %d", state, len(it.Threads), want)
 		}
 	}
 }
