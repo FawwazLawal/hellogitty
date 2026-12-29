@@ -665,6 +665,9 @@ var funcs = template.FuncMap{
 // at the next refresh, so it is named in the answer (`missing`, `last_complete`) without failing
 // the check. When no refresh has come back whole for 2.5x the interval, part of the board has
 // been old for as long as a stopped loop would be, and that does fail it. See issue #359.
+//
+// A list the board means to show in full and reads only the start of is named too (`cut`). That
+// never fails the check: it is a limit of the board, and no restart or wait makes it better.
 func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	tel := h.Source.Telemetry()
@@ -684,6 +687,9 @@ func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 		// Missing names the searches the latest refresh could not read; LastComplete is when
 		// one last read them all. Overdue says a partial board has been so for too long.
 		Missing      []string `json:"missing,omitempty"`
+		// Cut names the lists meant to be whole that GitHub had more of than the refresh reads.
+		// It is a limit of the board, so it never makes the check fail.
+		Cut          []work.Cut `json:"cut,omitempty"`
 		LastComplete string   `json:"last_complete,omitempty"`
 		Overdue      bool     `json:"partial_overdue,omitempty"`
 		LastError    string   `json:"last_error,omitempty"`
@@ -746,7 +752,7 @@ func (h *Handler) serveHealth(w http.ResponseWriter, r *http.Request) {
 	state := h.Source.WorkState()
 	workLoop := loopOut{Name: "work_refresh", Interval: int(workInterval / time.Minute), Errors: state.Failures}
 	workLoop.Partial = &partial
-	workLoop.Missing = state.Missing
+	workLoop.Missing, workLoop.Cut = state.Missing, state.Cut
 	if !state.LastComplete.IsZero() {
 		workLoop.LastComplete = state.LastComplete.UTC().Format(time.RFC3339)
 	}

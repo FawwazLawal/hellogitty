@@ -61,8 +61,8 @@ func openPRServer(t *testing.T, total int) (*httptest.Server, func() []int) {
 		for i := start; i < end; i++ {
 			nodes = append(nodes, node(i+1))
 		}
-		fmt.Fprintf(w, `{"data":{"prsOpen":{"pageInfo":{"hasNextPage":%t,"endCursor":"c%d"},"nodes":[%s]},"rateLimit":{"cost":1,"remaining":4000}}}`,
-			end < total, end, strings.Join(nodes, ","))
+		fmt.Fprintf(w, `{"data":{"prsOpen":{"issueCount":%d,"pageInfo":{"hasNextPage":%t,"endCursor":"c%d"},"nodes":[%s]},"rateLimit":{"cost":1,"remaining":4000}}}`,
+			total, end < total, end, strings.Join(nodes, ","))
 	}))
 	t.Cleanup(srv.Close)
 	return srv, func() []int { mu.Lock(); defer mu.Unlock(); return append([]int(nil), asked...) }
@@ -80,10 +80,10 @@ func sentPRs(b *Board) int {
 
 // The open-PR search is the board's heaviest (every node carries its
 // checks, review threads and timeline), so it is asked for in small pages:
-// a large page is what came back as a 502 or a truncated body. Paging
-// changes nothing on the board: every open PR up to the same cap arrives.
+// a large page is what came back as a 502 or a truncated body. Every open PR
+// arrives, up to 200: one left out is one whose reviews nobody hears of.
 func TestOpenPRsArriveInSmallPages(t *testing.T) {
-	for _, c := range []struct{ total, want int }{{45, 45}, {99, 50}} {
+	for _, c := range []struct{ total, want int }{{45, 45}, {59, 59}, {99, 99}, {230, 200}} {
 		srv, asked := openPRServer(t, c.total)
 		gh := github.New("t")
 		gh.BaseURL = srv.URL

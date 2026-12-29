@@ -83,6 +83,10 @@ func TestFailedLaterOpenPRPageKeepsEarlierPages(t *testing.T) {
 			if !partial {
 				t.Errorf("the board is not marked partial after its second page failed")
 			}
+			// The first page said there are 45, but a list that failed is missing, not cut.
+			if st := tr.RefreshState(); len(st.Missing) != 1 || st.Missing[0] != "prsOpen" || st.Cut != nil {
+				t.Errorf("missing %v, cut %+v; want prsOpen missing and nothing cut", st.Missing, st.Cut)
+			}
 			if !strings.Contains(errText, "prsOpen") {
 				t.Errorf("Snapshot error %q; want the failed open-PR page named", errText)
 			}
