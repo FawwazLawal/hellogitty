@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { useQuery } from '@tanstack/react-query'
 
 /**
@@ -24,7 +24,7 @@ import { useQuery } from '@tanstack/react-query'
 
 export const KpiFromApi = z.object({
   id: z.enum(['needs', 'prs', 'repos', 'api']),
-  value: z.number().int(),
+  value: z.int(),
   label: z.string(),
   sublabel: z.string(),
   /**
@@ -44,7 +44,7 @@ export const StageFromApi = z.object({
   abbr: z.string(),
   name: z.string(),
   /** The Go side's own vocabulary, not a re-coded enum — one source for it. */
-  state: z.string().default(''),
+  state: z._default(z.string(), ''),
 })
 
 export const RepoFromApi = z.object({
@@ -71,37 +71,37 @@ export const RepoFromApi = z.object({
    */
   polled: z.boolean(),
   inPipeline: z.boolean(),
-  stage: z.string().optional(),
-  open: z.number().int(),
-  goodFirst: z.number().int(),
-  unassigned: z.number().int(),
-  watching: z.number().int(),
-  turnedDown: z.number().int(),
-  newCount: z.number().int(),
+  stage: z.optional(z.string()),
+  open: z.int(),
+  goodFirst: z.int(),
+  unassigned: z.int(),
+  watching: z.int(),
+  turnedDown: z.int(),
+  newCount: z.int(),
   /**
    * Whether the last-commit age is known at all. Same reasoning as KPI.known:
    * "committed today" and "we have not looked" are both 0, and showing the
    * second as the first is a quiet lie about how fresh a repository is.
    */
   ageKnown: z.boolean(),
-  ageDays: z.number().int(),
+  ageDays: z.int(),
   /** GitHub's complaint about this repository, when it would not answer. */
-  error: z.string().optional(),
+  error: z.optional(z.string()),
 })
 export type RepoFromApi = z.infer<typeof RepoFromApi>
 
 export const StageCountFromApi = z.object({
   abbr: z.string(),
   name: z.string(),
-  count: z.number().int(),
+  count: z.int(),
 })
 
 export const PipelineFromApi = z.object({
   counts: z.array(StageCountFromApi),
-  opened: z.number().int(),
-  open: z.number().int(),
-  merged: z.number().int(),
-  closed: z.number().int(),
+  opened: z.int(),
+  open: z.int(),
+  merged: z.int(),
+  closed: z.int(),
   /**
    * The server's own formatted string, not a ratio to format here.
    *
@@ -112,14 +112,14 @@ export const PipelineFromApi = z.object({
    */
   rate: z.string(),
   known: z.boolean(),
-  error: z.string().optional(),
+  error: z.optional(z.string()),
 })
 
 export const WorkItemFromApi = z.object({
   key: z.string(),
   kind: z.string(),
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   why: z.string(),
@@ -137,19 +137,19 @@ export const WorkFromApi = z.object({
   partial: z.boolean(),
   login: z.string(),
   /** When the board was last refreshed, RFC 3339. Older servers do not send it. */
-  refreshedAt: z.string().optional(),
-  needYou: z.number().int(),
-  total: z.number().int(),
+  refreshedAt: z.optional(z.string()),
+  needYou: z.int(),
+  total: z.int(),
   items: z.array(WorkItemFromApi),
-  error: z.string().optional(),
+  error: z.optional(z.string()),
 })
 export type WorkFromApi = z.infer<typeof WorkFromApi>
 
 export const ConversationsFromApi = z.object({
   known: z.boolean(),
-  quiet: z.number().int(),
-  needYou: z.number().int(),
-  total: z.number().int(),
+  quiet: z.int(),
+  needYou: z.int(),
+  total: z.int(),
 })
 
 /**
@@ -163,15 +163,15 @@ export const ConversationsFromApi = z.object({
  */
 export const WatchItemFromApi = z.object({
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
-  status: z.string().optional().default(''),
-  claimDetail: z.string().optional().default(''),
-  outside: z.boolean().optional().default(false),
-  seen: z.boolean().optional().default(false),
+  status: z._default(z.optional(z.string()), ''),
+  claimDetail: z._default(z.optional(z.string()), ''),
+  outside: z._default(z.optional(z.boolean()), false),
+  seen: z._default(z.optional(z.boolean()), false),
   /** RFC 3339, empty when the backing watchRow has never transitioned. */
-  changedAt: z.string().optional().default(''),
+  changedAt: z._default(z.optional(z.string()), ''),
 })
 export type WatchItemFromApi = z.infer<typeof WatchItemFromApi>
 
@@ -182,7 +182,7 @@ export const DashboardApiDoc = z.object({
   kpis: z.array(KpiFromApi),
   repos: z.array(RepoFromApi),
   stageHeads: z.array(StageFromApi),
-  repoTotals: z.object({ newCount: z.number().int(), repoCount: z.number().int() }),
+  repoTotals: z.object({ newCount: z.int(), repoCount: z.int() }),
   pipeline: PipelineFromApi,
   work: WorkFromApi,
   conversations: ConversationsFromApi,

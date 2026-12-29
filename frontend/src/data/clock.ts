@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 
 /**
  * The clock preferences and a live-ticking clock.
@@ -80,9 +80,9 @@ export const CLOCK_STYLES: ClockStyleEntry[] = [
 ]
 
 export const ClockPreferences = z.object({
-  format: ClockFormat.default('24h'),
-  seconds: z.boolean().default(true),
-  date: z.boolean().default(true),
+  format: z._default(ClockFormat, '24h'),
+  seconds: z._default(z.boolean(), true),
+  date: z._default(z.boolean(), true),
   /**
    * Fourteen-way visual variant on the main clock. The templated page writes
    * the id into `hellogitty-clock.style` and applies a `.clock-<id>` class on
@@ -91,7 +91,7 @@ export const ClockPreferences = z.object({
    * flatten the whole preference object to defaults, which would quietly
    * reset format and seconds too.
    */
-  style: ClockStyle.catch('default').default('default'),
+  style: z._default(z.catch(ClockStyle, 'default'), 'default'),
 })
 export type ClockPreferences = z.infer<typeof ClockPreferences>
 

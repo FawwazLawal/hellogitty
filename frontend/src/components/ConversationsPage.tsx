@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { MessageSquare, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { usePageTitle } from '../hooks/usePageTitle'
@@ -33,26 +33,26 @@ const ConvRow = z.object({
   key: z.string(),
   kind: z.string(),
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   why: z.string(),
   ago: z.string(),
   agoTitle: z.string(),
   /** Epoch seconds; 0 means the server did not have a timestamp. */
-  sinceUnix: z.number().int(),
+  sinceUnix: z.int(),
   /** The attention cue: "new" (unread), "caution" (your move), or "". */
-  attn: z.string().optional().default(''),
+  attn: z._default(z.optional(z.string()), ''),
 })
 type ConvRow = z.infer<typeof ConvRow>
 
 const ConvDoc = z.object({
   known: z.boolean(),
-  error: z.string().optional(),
+  error: z.optional(z.string()),
   partial: z.boolean(),
   convYou: z.array(ConvRow),
   convThem: z.array(ConvRow),
-  convNew: z.number().int(),
+  convNew: z.int(),
 })
 
 function useConversations() {

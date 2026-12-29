@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { List as ListIcon, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { useDashboard } from '../data/dashboard'
@@ -44,7 +44,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 
 const PullRequest = z.object({
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   state: z.string(),

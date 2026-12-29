@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { useQuery } from '@tanstack/react-query'
 
 /**
@@ -23,7 +23,7 @@ export const SecurityCVE = z.object({
   url: z.string(),
   /** Optional affected-package tokens, e.g. "go-redis". Absent when NVD did
    *  not match any tracked repo's name tokens. */
-  packages: z.array(z.string()).optional(),
+  packages: z.optional(z.array(z.string())),
 })
 export type SecurityCVE = z.infer<typeof SecurityCVE>
 
@@ -31,7 +31,7 @@ export const SecurityTip = z.object({
   text: z.string(),
   /** "warn" dims the tip against a cautionary styling. Empty or absent is
    *  the neutral default. */
-  level: z.string().optional(),
+  level: z.optional(z.string()),
 })
 export type SecurityTip = z.infer<typeof SecurityTip>
 
@@ -46,11 +46,11 @@ export const SecurityDoc = z.object({
   /** Set when the last refresh failed. The feed may still carry CVEs
    *  (the previous successful fetch) alongside the error — the panel
    *  renders both: old data honestly, plus the failure beside it. */
-  error: z.string().optional(),
+  error: z.optional(z.string()),
 })
 export type SecurityDoc = z.infer<typeof SecurityDoc>
 
-async function getJSON<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+async function getJSON<T>(url: string, schema: z.ZodMiniType<T>): Promise<T> {
   const res = await fetch(url, { headers: { accept: 'application/json' }, credentials: 'same-origin' })
   if (!res.ok) throw new Error(`${url} answered ${res.status}`)
   const parsed = schema.safeParse(await res.json())

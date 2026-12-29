@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAddressState } from '../hooks/useAddressState'
 import { Briefcase, AlertTriangle, ExternalLink, Undo2 } from 'lucide-react'
@@ -26,7 +26,7 @@ const WorkRow = z.object({
   key: z.string(),
   kind: z.string(),
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   why: z.string(),
@@ -34,7 +34,7 @@ const WorkRow = z.object({
   /** The server's severity word: "caution", "ok" or empty. */
   level: z.string(),
   /** A step only you can take, e.g. "Sign the CLA". */
-  personal: z.string().optional(),
+  personal: z.optional(z.string()),
   ago: z.string(),
   agoTitle: z.string(),
   labels: z.array(z.string()),
@@ -43,7 +43,7 @@ type WorkRow = z.infer<typeof WorkRow>
 
 const WorkDoc = z.object({
   known: z.boolean(),
-  error: z.string().optional(),
+  error: z.optional(z.string()),
   /** New but incomplete, because a refresh failed halfway. Not "none yet". */
   partial: z.boolean(),
   login: z.string(),

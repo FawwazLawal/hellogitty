@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 /**
@@ -21,18 +21,18 @@ export const FeedRow = z.object({
   kind: z.string(),
   label: z.string(),
   repo: z.string(),
-  number: z.number().int().optional(),
+  number: z.optional(z.int()),
   text: z.string(),
   url: z.string(),
-  actor: z.string().optional(),
+  actor: z.optional(z.string()),
   at: z.string(),
-  key: z.string().optional(),
+  key: z.optional(z.string()),
   /** GitHub notification behind the row, if there is one. Acknowledging
    *  marks it read on GitHub, and reading it on GitHub acknowledges the
    *  row. Without one, the ack stays local. */
-  thread: z.string().optional(),
+  thread: z.optional(z.string()),
   acked: z.boolean(),
-  watched: z.boolean().optional(),
+  watched: z.optional(z.boolean()),
 })
 export type FeedRow = z.infer<typeof FeedRow>
 
