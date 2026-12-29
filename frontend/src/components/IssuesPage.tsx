@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { CircleDot, AlertTriangle, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The Issues page.
@@ -96,6 +98,8 @@ function readUrl() {
 
 export function IssuesPage() {
   usePageTitle('Open issues · HelloGitty')
+  const searchBox = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchBox)
   const initial = readUrl()
   const [page, setPage] = useState(initial.page)
   const [query, setQuery] = useState(initial.query)
@@ -163,16 +167,18 @@ export function IssuesPage() {
             setQuery(draft.trim())
           }}
         >
-          <label className="flex min-w-0 flex-1 items-center">
+          <label className="relative flex min-w-0 flex-1 items-center">
             <span className="sr-only">Search open issues</span>
             <input
+              ref={searchBox}
               type="search"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Search issues"
-              className="w-full border px-3 py-1.5 text-[12px]"
+              className="w-full border pl-3 pr-8 py-1.5 text-[12px]"
               style={{ background: 'var(--hg-surface-sunken)', borderColor: 'var(--hg-line)', color: 'var(--hg-text)' }}
             />
+            <SlashHint />
           </label>
           <button
             type="submit"

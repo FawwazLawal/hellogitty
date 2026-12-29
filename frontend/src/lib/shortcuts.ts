@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 
 /**
  * One-key shortcuts, on unless turned off in Settings.
@@ -47,6 +47,24 @@ export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   const el = target as HTMLElement
   return el.matches('input, textarea, select') || el.isContentEditable || el.getAttribute('contenteditable') === 'true'
+}
+
+/**
+ * "/" goes to the page's search box and selects what is in it, so typing
+ * replaces the last search. Shift and "/" is "?", which opens Help.
+ */
+export function useSearchShortcut(box: RefObject<HTMLInputElement | null>): void {
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== '/' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+      if (!box.current || !shortcutsOn() || isTyping(e.target)) return
+      e.preventDefault()
+      box.current.focus()
+      box.current.select()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [box])
 }
 
 /** Not a reload when Help is already open. One function for the app's life, so the listener below attaches once. */

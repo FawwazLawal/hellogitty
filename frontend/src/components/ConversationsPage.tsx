@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { MessageSquare, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The Conversations page.
@@ -143,6 +145,8 @@ function orderedRows(
 
 export function ConversationsPage() {
   usePageTitle('Conversations · HelloGitty')
+  const searchBox = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchBox)
   const q = useConversations()
   const d = q.data
   const [filter, setFilter] = useState<Filter>('all')
@@ -219,16 +223,18 @@ export function ConversationsPage() {
 
       <Panel>
         <PanelHeader icon={<MessageSquare size={14} aria-hidden="true" />} title="Conversations">
-          <label className="flex items-center">
+          <label className="relative flex items-center">
             <span className="sr-only">Search conversations</span>
             <input
+              ref={searchBox}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search"
-              className="w-[180px] border px-2.5 py-1 text-[11.5px]"
+              className="w-[180px] border pl-2.5 pr-8 py-1 text-[11.5px]"
               style={{ background: 'var(--hg-surface-sunken)', borderColor: 'var(--hg-line)', color: 'var(--hg-text)' }}
             />
+            <SlashHint />
           </label>
         </PanelHeader>
 

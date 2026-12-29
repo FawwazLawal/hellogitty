@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { SHORTCUTS_KEY, setShortcutsOn, shortcutsOn, useHelpShortcut } from './shortcuts'
+import { useRef } from 'react'
+import { SHORTCUTS_KEY, setShortcutsOn, shortcutsOn, useHelpShortcut, useSearchShortcut } from './shortcuts'
+import { SlashHint } from '../components/SlashHint'
 
 afterEach(() => { delete document.documentElement.dataset.shortcuts; localStorage.clear() })
 
@@ -48,5 +50,45 @@ describe('"?" opens Help', () => {
     setShortcutsOn(false)
     fireEvent.keyDown(document.body, { key: '?' })
     expect(open).not.toHaveBeenCalled()
+  })
+})
+
+describe('"/" goes to the search box', () => {
+  function Searchable({ drawn = true }: { drawn?: boolean }) {
+    const box = useRef<HTMLInputElement>(null)
+    useSearchShortcut(box)
+    return <>{drawn && <input ref={box} aria-label="search" defaultValue="last one" />}<textarea aria-label="note" /><SlashHint /></>
+  }
+  /** Whether the page took the key; when it doesn't, the browser types it or does its own. */
+  const press = (at: Element, more = {}) => !fireEvent.keyDown(at, { key: '/', cancelable: true, ...more })
+
+  it('and selects what is there, so typing replaces it', () => {
+    render(<Searchable />)
+    const box = screen.getByLabelText('search') as HTMLInputElement
+    expect(press(document.body)).toBe(true)
+    expect(document.activeElement).toBe(box)
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 'last one'.length])
+  })
+
+  it('never while typing, with a modifier or with shortcuts off, and it leaves the key alone then', () => {
+    render(<Searchable />)
+    expect(press(screen.getByLabelText('note'))).toBe(false)
+    for (const held of ['shiftKey', 'ctrlKey', 'metaKey', 'altKey']) expect(press(document.body, { [held]: true })).toBe(false)
+    setShortcutsOn(false)
+    expect(press(document.body)).toBe(false)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('leaves the key alone while the box is not on the page', () => {
+    render(<Searchable drawn={false} />)
+    expect(press(document.body)).toBe(false)
+  })
+
+  it('the hint shows only while the key works', () => {
+    const first = render(<SlashHint />)
+    expect(first.container.textContent).toBe('/')
+    first.unmount()
+    setShortcutsOn(false)
+    expect(render(<SlashHint />).container.textContent).toBe('')
   })
 })

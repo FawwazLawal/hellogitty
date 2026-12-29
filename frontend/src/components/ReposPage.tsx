@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Calendar, AlertTriangle, ExternalLink } from 'lucide-react'
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import { useDashboard, type RepoFromApi } from '../data/dashboard'
+import { SlashHint } from './SlashHint'
+import { useSearchShortcut } from '../lib/shortcuts'
 
 /**
  * The tracked-repositories page.
@@ -197,6 +199,8 @@ function renderCardBody(
 
 export function ReposPage() {
   usePageTitle('Tracked repositories · HelloGitty')
+  const searchBox = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchBox)
   const q = useDashboard()
   const [search, setSearch] = useState('')
   const [health, setHealth] = useState<'' | Health>('')
@@ -296,16 +300,18 @@ export function ReposPage() {
           className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5"
           style={{ borderColor: 'var(--hg-line)' }}
         >
-          <label className="flex min-w-[200px] flex-1 items-center">
+          <label className="relative flex min-w-[200px] flex-1 items-center">
             <span className="sr-only">Search tracked repositories</span>
             <input
+              ref={searchBox}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search repositories"
-              className="w-full border px-3 py-1.5 text-[12px]"
+              className="w-full border pl-3 pr-8 py-1.5 text-[12px]"
               style={selectStyle}
             />
+            <SlashHint />
           </label>
           <label className="flex items-center">
             <span className="sr-only">Filter by health</span>

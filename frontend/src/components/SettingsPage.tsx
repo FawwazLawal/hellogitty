@@ -360,7 +360,7 @@ function AppearancePane() {
         <Row label="Layout preset" hint="Move, hide and collapse single panels with Layout on the dashboard.">
           <LayoutPresetSelect configDefault={settings.data?.config.layoutDefault} />
         </Row>
-        <Row label="Keyboard shortcuts" hint="? opens Help. On the dashboard, c and e collapse and expand every panel, and 1 to 9 collapse one.">
+        <Row label="Keyboard shortcuts" hint="/ goes to a page's search and ? opens Help. On the dashboard, c and e collapse and expand every panel, and 1 to 9 collapse one.">
           <ShortcutsToggle />
         </Row>
       </Panel>
