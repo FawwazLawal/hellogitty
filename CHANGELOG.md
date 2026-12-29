@@ -5,6 +5,10 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ## Unreleased
 
+### Fixed
+
+- A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
+
 ## v0.2.0 (47) · Black Bombay (baby) · 2026-12-13
 
 Tag `v0.2.47`.
