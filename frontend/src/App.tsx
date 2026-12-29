@@ -348,12 +348,7 @@ export default function App() {
 
   const liveTiles = dashboard.isSuccess ? dashboard.data?.kpis : undefined
   const tiles = liveTiles
-    ? DASHBOARD.kpis.map((fixture) => {
-        const live = liveTiles.find((k) => k.id === fixture.id)
-        return live
-          ? { ...fixture, value: live.value, label: live.label, sublabel: live.sublabel }
-          : fixture
-      })
+    ? liveTiles.map((k) => ({ id: k.id, value: k.value, label: k.label, sublabel: k.sublabel, tone: 'accent' as const }))
     : DASHBOARD.kpis
 
   const unknown = new Set((liveTiles ?? []).filter((k) => !k.known).map((k) => k.id))
@@ -383,6 +378,7 @@ export default function App() {
   const repos = answered
     ? dashboard.data.repos.map((r) => toTrackedRepo(r, dashboard.data!.generatedAt))
     : DASHBOARD.repos
+  const asOf = answered ? dashboard.data.generatedAt : DASHBOARD.generatedAt
   const repoTotals = answered ? dashboard.data.repoTotals : DASHBOARD.repoTotals
 
   /*
@@ -411,7 +407,7 @@ export default function App() {
         }}
       />
 
-      <Masthead data={DASHBOARD} />
+      <Masthead version={settings.data?.version} baby={settings.data?.baby} />
       <NavTabs pathname={pathname} />
       <WatchStatusBanner />
 
@@ -468,10 +464,10 @@ export default function App() {
             carry a data attribute the CSS reads to hide the body.
           */
           const panels: Partial<Record<PanelId, ReactNode>> = {
-            'your-work': <YourWorkPanel work={work} user={answered ? dashboard.data.work.login || DASHBOARD.user : DASHBOARD.user} />,
+            'your-work': <YourWorkPanel work={work} user={answered ? dashboard.data.work.login : DASHBOARD.user} />,
             conversations: <ConversationsPanel data={conversations} />,
             'your-repos': answered ? <YourReposPanel work={dashboard.data.work} /> : null,
-            tracked: <TrackedRepos repos={repos} totals={repoTotals} />,
+            tracked: <TrackedRepos repos={repos} totals={repoTotals} asOf={asOf} />,
             feed: feed.data ? <FeedPanel rows={feed.data.rows} known={feed.data.known} /> : null,
             watched: answered ? <WatchedPanel rows={dashboard.data.watched} watch={watch} /> : null,
             issues: recentIssues.data ? <RecentIssuesPanel rows={recentIssues.data.issues} total={recentIssues.data.total} watch={watch} /> : null,

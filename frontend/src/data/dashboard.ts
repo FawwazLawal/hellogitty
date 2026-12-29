@@ -136,6 +136,8 @@ export const WorkFromApi = z.object({
   /** The refresh failed halfway: new but incomplete, which is not "not yet". */
   partial: z.boolean(),
   login: z.string(),
+  /** When the board was last refreshed, RFC 3339. Older servers do not send it. */
+  refreshedAt: z.string().optional(),
   needYou: z.number().int(),
   total: z.number().int(),
   items: z.array(WorkItemFromApi),
@@ -268,6 +270,9 @@ export function toTrackedRepo(
     )
   }
 
+  // The server's word for health, in the table's. Its UNKNOWN, and any word the table has no mark for, is not checked.
+  const health: Record<string, import('../fixtures/dashboard').RepoHealth> = { ACTIVE: 'ACTIVE', SLOW: 'SLOWING', DORMANT: 'DORMANT' }
+
   let lastCommit = ''
   if (r.ageKnown && generatedAt) {
     const base = new Date(generatedAt)
@@ -280,9 +285,7 @@ export function toTrackedRepo(
   return {
     owner: r.owner,
     name: r.name,
-    health: (['ACTIVE', 'SLOWING', 'DORMANT', 'NOT_CHECKED'].includes(r.health)
-      ? r.health
-      : 'NOT_CHECKED') as import('../fixtures/dashboard').RepoHealth,
+    health: health[r.health] ?? 'NOT_CHECKED',
     lastCommit,
     openIssuesTotal: r.open,
     openIssuesGoodFirst: r.goodFirst,
@@ -341,21 +344,21 @@ export function toPipelineView(
 
 export function toWorkView(
   w: z.infer<typeof WorkFromApi>,
-): import('../fixtures/dashboard').DashboardData['work'] & { known: boolean; partial: boolean } {
+): import('../fixtures/dashboard').DashboardData['work'] & { known: boolean; partial: boolean; refreshedAt?: string } {
   return {
     known: w.known,
     partial: w.partial,
     needYou: w.needYou,
-    // "new" is a feed concept this endpoint does not carry. 0 is honest here:
-    // it is not a count the server has and withheld, it is one it does not model.
-    newCount: 0,
+    // No newCount: this endpoint does not carry one, and "0 new" would be a claim nobody measured.
+    refreshedAt: w.refreshedAt,
     total: w.total,
     items: w.items.map((i) => ({
       id: i.key,
       title: i.title,
       repo: i.repo,
       number: i.number,
-      updated: i.agoTitle || i.ago,
+      updated: i.ago,
+      updatedAt: i.agoTitle,
       yourMove: i.yourMove,
       note: i.level === 'caution' && i.status ? i.status : undefined,
       openedByYou: i.why.toLowerCase().includes('you opened'),

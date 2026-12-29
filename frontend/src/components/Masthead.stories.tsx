@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Masthead } from './Masthead'
-import { DASHBOARD, DashboardData as DashboardSchema } from '../fixtures/dashboard'
+import { DASHBOARD } from '../fixtures/dashboard'
 import { ThreeIdentities } from '../../.storybook/ThreeIdentities'
+
+const LABEL = `${DASHBOARD.version} · ${DASHBOARD.codename}`
 
 const meta: Meta<typeof Masthead> = {
   title: 'Signature/Masthead',
@@ -13,7 +15,7 @@ type Story = StoryObj<typeof Masthead>
 
 /** The whole masthead against the real fixture — clock, brand, controls, scene. */
 export const Default: Story = {
-  args: { data: DASHBOARD },
+  args: { version: LABEL, baby: true },
 }
 
 /**
@@ -27,7 +29,7 @@ export const Default: Story = {
 export const ThreeIdentitiesStory: Story = {
   name: 'Three identities',
   render: () => (
-    <ThreeIdentities render={() => <Masthead data={DASHBOARD} />} minWidth={420} />
+    <ThreeIdentities render={() => <Masthead version={LABEL} baby />} minWidth={420} />
   ),
 }
 
@@ -37,11 +39,7 @@ export const ThreeIdentitiesStory: Story = {
  */
 export const LongBrandRow: Story = {
   args: {
-    data: DashboardSchema.parse({
-      ...DASHBOARD,
-      version: 'v2.4.1-rc.12 (build 1874)',
-      codename: 'A Codename That Is Significantly Longer Than Usual',
-    }),
+    version: 'v2.4.1-rc.12 (build 1874) · A Codename That Is Significantly Longer Than Usual',
   },
 }
 
@@ -51,6 +49,6 @@ export const LongBrandRow: Story = {
  */
 export const MidnightClock: Story = {
   args: {
-    data: DashboardSchema.parse({ ...DASHBOARD, generatedAt: '2026-11-06T00:00:00Z' }),
+    version: LABEL,
   },
 }

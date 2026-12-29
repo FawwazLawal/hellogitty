@@ -2,7 +2,6 @@ import { Layers, ChevronRight, ChevronUp } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import {
   STAGES,
-  DASHBOARD,
   type TrackedRepo,
   type Stage,
   type StageState,
@@ -19,13 +18,8 @@ import {
  * health dot and a "N new" pill, seven stage chips, a Gate column, five
  * numeric columns and a trailing row-affordance chevron.
  *
- * SIGNATURE NOTE. The brief says "compute against the fixture's generatedAt,
- * which is passed in the data," but the agreed export signature carries only
- * `repos` and `totals`. Rather than silently widen the signature or call
- * Date.now() (explicitly forbidden), the "today" timestamp is read from
- * `DASHBOARD.generatedAt` — reading the fixture module, not editing it. If
- * the shell ever renders two panels against different snapshots this will
- * need promotion to a prop; today it does not.
+ * AGES are counted from `asOf`, the moment the figures were gathered, never
+ * from the clock: the server sends days, and this must show the same days.
  *
  * NO TanStack TABLE. The repo list is Phase 1 fixture data, five rows, no
  * sort and no virtualization. A plain <table> with semantic <th> elements
@@ -56,11 +50,14 @@ import {
 export function TrackedRepos({
   repos,
   totals,
+  asOf,
 }: {
   repos: TrackedRepo[]
   totals: { newCount: number; repoCount: number }
+  /** When the figures were gathered: ages are counted from there, as the server counted them. */
+  asOf: string
 }) {
-  const now = new Date(DASHBOARD.generatedAt).getTime()
+  const now = new Date(asOf).getTime()
 
   return (
     <Panel className="relative isolate">
