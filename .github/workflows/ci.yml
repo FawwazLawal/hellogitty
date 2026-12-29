@@ -244,7 +244,8 @@ jobs:
           grep -qa HELLOGITTY_GITHUB_API /tmp/testbuild || { echo "::error::the control found nothing"; exit 1; }
           if grep -qa HELLOGITTY_GITHUB_API /tmp/released; then echo "::error::the released app has the test setting"; exit 1; fi
           /tmp/testbuild -version | grep "browser test build"
-          if grep -nE -- '-tags|GOFLAGS' .github/workflows/release.yml start.sh; then echo "::error::a release or the launcher sets a build tag"; exit 1; fi
+          # git's own --tags in these files is fine
+          if grep -nE -- '(^|[^-])-tags|go (build|install|run).*--tags|GOFLAGS' .github/workflows/release.yml start.sh; then echo "::error::a release or the launcher sets a build tag"; exit 1; fi
 
       # Built fresh: a pull request with screen changes leaves web/app behind.
       - name: Build the web app

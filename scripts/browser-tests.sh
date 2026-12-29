@@ -80,7 +80,7 @@ fi
 
 # The two logs say when something asked for another host, sent another token, or
 # asked the made-up GitHub for something it doesn't know.
-if grep -hE 'REFUSED|LEAK|UNKNOWN' "$dir/app.log" "$dir/fake.log" | sort | uniq -c; then
+if grep -hE 'REFUSED|points to another server|LEAK|UNKNOWN' "$dir/app.log" "$dir/fake.log" | sort | uniq -c; then
   echo "the lines above must not appear" >&2
   code=1
 fi
