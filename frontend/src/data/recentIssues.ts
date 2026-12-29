@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { useQuery } from '@tanstack/react-query'
 
 /**
@@ -12,7 +12,7 @@ import { useQuery } from '@tanstack/react-query'
  */
 
 export const RecentIssueFromApi = z.object({
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   repo: z.string(),
@@ -20,7 +20,7 @@ export const RecentIssueFromApi = z.object({
   agoTitle: z.string(),
   labels: z.array(z.string()),
   /** "assigned" / "claimed" / "" — the server's own vocabulary, not translated. */
-  taken: z.string().optional().default(''),
+  taken: z._default(z.optional(z.string()), ''),
   watched: z.boolean(),
   k: z.string(),
   /** A pre-lowercased search blob the client greps. Composed by the server
@@ -31,11 +31,11 @@ export type RecentIssueFromApi = z.infer<typeof RecentIssueFromApi>
 
 export const RecentIssuesDoc = z.object({
   issues: z.array(RecentIssueFromApi),
-  total: z.number().int(),
-  page: z.number().int(),
-  pages: z.number().int(),
-  query: z.string().optional().default(''),
-  canWatch: z.boolean().optional().default(false),
+  total: z.int(),
+  page: z.int(),
+  pages: z.int(),
+  query: z._default(z.optional(z.string()), ''),
+  canWatch: z._default(z.optional(z.boolean()), false),
 })
 export type RecentIssuesDoc = z.infer<typeof RecentIssuesDoc>
 

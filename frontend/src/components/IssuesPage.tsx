@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { CircleDot, AlertTriangle, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
@@ -30,14 +30,14 @@ import { WatchEyeButton } from './WatchEyeButton'
  */
 
 const Issue = z.object({
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   repo: z.string(),
   ago: z.string(),
   agoTitle: z.string(),
-  labels: z.array(z.string()).nullable().transform((v) => v ?? []),
-  taken: z.string().optional(),
+  labels: z.pipe(z.nullable(z.array(z.string())), z.transform((v) => v ?? [])),
+  taken: z.optional(z.string()),
   watched: z.boolean(),
   k: z.string(),
   search: z.string(),
@@ -45,10 +45,10 @@ const Issue = z.object({
 type Issue = z.infer<typeof Issue>
 
 const IssuesDoc = z.object({
-  issues: z.array(Issue).nullable().transform((v) => v ?? []),
-  total: z.number().int(),
-  page: z.number().int(),
-  pages: z.number().int(),
+  issues: z.pipe(z.nullable(z.array(Issue)), z.transform((v) => v ?? [])),
+  total: z.int(),
+  page: z.int(),
+  pages: z.int(),
   query: z.string(),
   canWatch: z.boolean(),
 })

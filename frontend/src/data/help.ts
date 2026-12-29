@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { useQuery } from '@tanstack/react-query'
 
 /**
@@ -32,14 +32,14 @@ const HelpTerm = z.object({
   label: z.string(),
   kind: z.string(),
   means: z.string(),
-  do: z.string().optional(),
+  do: z.optional(z.string()),
   search: z.string(),
 })
 
 const AboutRow = z.object({
   key: z.string(),
   value: z.string(),
-  url: z.string().optional(),
+  url: z.optional(z.string()),
   /** False for a value the server has not yet learned (last poll time
    *  before a first poll, notifications state before probed). The
    *  client renders the value for known rows and an em-dash otherwise. */

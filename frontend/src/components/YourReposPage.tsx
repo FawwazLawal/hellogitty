@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAddressState } from '../hooks/useAddressState'
 import {
@@ -49,13 +49,13 @@ const WorkRow = z.object({
   key: z.string(),
   kind: z.string(),
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   why: z.string(),
   status: z.string(),
   level: z.string(),
-  personal: z.string().optional(),
+  personal: z.optional(z.string()),
   ago: z.string(),
   agoTitle: z.string(),
   labels: z.array(z.string()),
@@ -67,24 +67,24 @@ const RepoActivity = z.object({
   title: z.string(),
   url: z.string(),
   repo: z.string(),
-  number: z.number().int().optional(),
+  number: z.optional(z.int()),
   words: z.string(),
   ago: z.string(),
   agoTitle: z.string(),
-  new: z.number().int().optional(),
-  attn: z.string().optional(),
+  new: z.optional(z.int()),
+  attn: z.optional(z.string()),
 })
 type RepoActivity = z.infer<typeof RepoActivity>
 
 const YourReposDoc = z.object({
   pipelineKnown: z.boolean(),
   workKnown: z.boolean(),
-  error: z.string().optional(),
+  error: z.optional(z.string()),
   partial: z.boolean(),
   login: z.string(),
-  open: z.number().int(),
-  merged: z.number().int(),
-  reposNew: z.number().int(),
+  open: z.int(),
+  merged: z.int(),
+  reposNew: z.int(),
   you: z.array(WorkRow),
   done: z.array(WorkRow),
   repoOther: z.array(RepoActivity),

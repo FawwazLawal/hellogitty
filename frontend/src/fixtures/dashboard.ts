@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 
 /**
  * The data contract for the prototype, and the fixture that satisfies it.
@@ -47,23 +47,23 @@ export const TrackedRepo = z.object({
   health: RepoHealth,
   /** ISO 8601, as the snapshot stores it. The UI renders it relative. */
   lastCommit: z.string(),
-  openIssuesTotal: z.number().int().nonnegative(),
-  openIssuesGoodFirst: z.number().int().nonnegative(),
-  openIssuesUnassigned: z.number().int().nonnegative(),
-  watching: z.number().int().nonnegative(),
-  turnedDown: z.number().int().nonnegative(),
+  openIssuesTotal: z.int().check(z.nonnegative()),
+  openIssuesGoodFirst: z.int().check(z.nonnegative()),
+  openIssuesUnassigned: z.int().check(z.nonnegative()),
+  watching: z.int().check(z.nonnegative()),
+  turnedDown: z.int().check(z.nonnegative()),
   /** NOT in today's snapshot — Phase 3 must expose this. */
-  stages: z.array(StageState).length(STAGES.length),
+  stages: z.array(StageState).check(z.length(STAGES.length)),
   /** NOT in today's snapshot — Phase 3 must expose this. */
   gate: GateResult,
   /** NOT in today's snapshot — derived from the feed in the Go templates. */
-  newCount: z.number().int().nonnegative(),
+  newCount: z.int().check(z.nonnegative()),
 })
 export type TrackedRepo = z.infer<typeof TrackedRepo>
 
 export const KpiTile = z.object({
   id: z.enum(['needs', 'prs', 'repos', 'api']),
-  value: z.number().int(),
+  value: z.int(),
   label: z.string(),
   sublabel: z.string(),
   /** Which token the numeral paints in; `accent` is the one warm mark. */
@@ -71,17 +71,17 @@ export const KpiTile = z.object({
 })
 export type KpiTile = z.infer<typeof KpiTile>
 
-export const PipelineStageCount = z.object({ stage: z.enum(STAGES), count: z.number().int().nonnegative() })
+export const PipelineStageCount = z.object({ stage: z.enum(STAGES), count: z.int().check(z.nonnegative()) })
 
 export const Pipeline = z.object({
-  repoCount: z.number().int().nonnegative(),
-  byStage: z.array(PipelineStageCount).length(STAGES.length),
-  opened: z.number().int().nonnegative(),
-  open: z.number().int().nonnegative(),
-  merged: z.number().int().nonnegative(),
-  closed: z.number().int().nonnegative(),
+  repoCount: z.int().check(z.nonnegative()),
+  byStage: z.array(PipelineStageCount).check(z.length(STAGES.length)),
+  opened: z.int().check(z.nonnegative()),
+  open: z.int().check(z.nonnegative()),
+  merged: z.int().check(z.nonnegative()),
+  closed: z.int().check(z.nonnegative()),
   /** merged / (merged + closed), as a percentage. Open ones do not count yet. */
-  ratePercent: z.number().int().min(0).max(100),
+  ratePercent: z.int().check(z.minimum(0), z.maximum(100)),
   latest: z.string(),
 })
 export type Pipeline = z.infer<typeof Pipeline>
@@ -90,13 +90,13 @@ export const WorkItem = z.object({
   id: z.string(),
   title: z.string(),
   repo: z.string(),
-  number: z.number().int().positive(),
+  number: z.int().check(z.positive()),
   /** When it last moved, in the server's own words. */
   updated: z.string(),
   /** The full moment behind those words. */
-  updatedAt: z.string().optional(),
+  updatedAt: z.optional(z.string()),
   yourMove: z.boolean(),
-  note: z.string().optional(),
+  note: z.optional(z.string()),
   openedByYou: z.boolean(),
 })
 export type WorkItem = z.infer<typeof WorkItem>
@@ -106,12 +106,12 @@ export const DashboardData = z.object({
   user: z.string(),
   version: z.string(),
   codename: z.string(),
-  kpis: z.array(KpiTile).length(4),
+  kpis: z.array(KpiTile).check(z.length(4)),
   repos: z.array(TrackedRepo),
-  repoTotals: z.object({ newCount: z.number().int(), repoCount: z.number().int() }),
+  repoTotals: z.object({ newCount: z.int(), repoCount: z.int() }),
   pipeline: Pipeline,
-  work: z.object({ needYou: z.number().int(), newCount: z.number().int().optional(), total: z.number().int(), items: z.array(WorkItem) }),
-  conversations: z.object({ quiet: z.number().int(), total: z.number().int() }),
+  work: z.object({ needYou: z.int(), newCount: z.optional(z.int()), total: z.int(), items: z.array(WorkItem) }),
+  conversations: z.object({ quiet: z.int(), total: z.int() }),
 })
 export type DashboardData = z.infer<typeof DashboardData>
 

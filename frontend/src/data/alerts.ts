@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { useQuery } from '@tanstack/react-query'
 
 /**
@@ -19,29 +19,29 @@ import { useQuery } from '@tanstack/react-query'
 
 const AlertNote = z.object({
   text: z.string(),
-  level: z.string().optional(),
+  level: z.optional(z.string()),
 })
 
 const AlertItem = z.object({
   kind: z.string(),
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
-  why: z.string().optional(),
-  status: z.string().optional(),
-  level: z.string().optional(),
-  ago: z.string().optional(),
-  agoTitle: z.string().optional(),
+  why: z.optional(z.string()),
+  status: z.optional(z.string()),
+  level: z.optional(z.string()),
+  ago: z.optional(z.string()),
+  agoTitle: z.optional(z.string()),
   notes: z.array(AlertNote),
-  quote: z.string().optional(),
-  quoteBy: z.string().optional(),
+  quote: z.optional(z.string()),
+  quoteBy: z.optional(z.string()),
 })
 
 const AlertWork = z.object({
   known: z.boolean(),
   partial: z.boolean(),
-  yourMove: z.number().int(),
+  yourMove: z.int(),
   you: z.array(AlertItem),
   inYou: z.array(AlertItem),
   convYou: z.array(AlertItem),
@@ -49,17 +49,17 @@ const AlertWork = z.object({
 
 const WatchItem = z.object({
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
-  status: z.string().optional(),
-  claimDetail: z.string().optional(),
-  changedAt: z.string().optional(),
+  status: z.optional(z.string()),
+  claimDetail: z.optional(z.string()),
+  changedAt: z.optional(z.string()),
 })
 
 const AlertWatch = z.object({
   known: z.boolean(),
-  total: z.number().int(),
+  total: z.int(),
   claimed: z.array(WatchItem),
   closed: z.array(WatchItem),
 })
@@ -86,10 +86,10 @@ const HealthItem = z.object({
    * Repo shape.
    */
   polled: z.boolean(),
-  open: z.number().int(),
-  gfi: z.number().int(),
+  open: z.int(),
+  gfi: z.int(),
   ageKnown: z.boolean(),
-  ageDays: z.number().int(),
+  ageDays: z.int(),
 })
 
 const AlertHealth = z.object({
@@ -104,12 +104,12 @@ const ThreadItem = z.object({
   at: z.string(),
   outdated: z.boolean(),
   body: z.string(),
-  url: z.string().optional(),
+  url: z.optional(z.string()),
 })
 
 const UnresolvedPR = z.object({
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   threads: z.array(ThreadItem),
@@ -130,15 +130,15 @@ const PipeFlagged = z.object({
   owner: z.string(),
   name: z.string(),
   url: z.string(),
-  stage: z.string().optional(),
-  label: z.string().optional(),
+  stage: z.optional(z.string()),
+  label: z.optional(z.string()),
 })
 
 const PipeFailed = z.object({
   owner: z.string(),
   name: z.string(),
   url: z.string(),
-  label: z.string().optional(),
+  label: z.optional(z.string()),
   phases: z.array(Phase),
 })
 
@@ -150,18 +150,18 @@ const AlertPipeline = z.object({
 
 const AlertPoll = z.object({
   known: z.boolean(),
-  lastUtc: z.string().optional(),
-  nextUtc: z.string().optional(),
-  intervalSeconds: z.number().int(),
+  lastUtc: z.optional(z.string()),
+  nextUtc: z.optional(z.string()),
+  intervalSeconds: z.int(),
   failedRepos: z.array(AlertFailedRepo),
 })
 
 const AlertAPI = z.object({
   known: z.boolean(),
-  used: z.number().int(),
-  limit: z.number().int(),
-  percent: z.number().int(),
-  resetUtc: z.string().optional(),
+  used: z.int(),
+  limit: z.int(),
+  percent: z.int(),
+  resetUtc: z.optional(z.string()),
 })
 
 export const AlertsDoc = z.object({
@@ -171,8 +171,8 @@ export const AlertsDoc = z.object({
     failed: z.string(),
   }),
   totals: z.object({
-    repoCount: z.number().int(),
-    targetCount: z.number().int(),
+    repoCount: z.int(),
+    targetCount: z.int(),
   }),
   work: AlertWork,
   watch: AlertWatch,

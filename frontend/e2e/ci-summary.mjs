@@ -23,7 +23,6 @@ const known = {
   'desktop-1400 | issues.spec.ts | no serious or critical axe violations': '#407',
   'desktop-1400 | repos.spec.ts | no serious or critical axe violations': '#407',
   'desktop-1400 | your-repos.spec.ts | axe reports no serious or critical violations': '#407',
-  'desktop-1400 | budget.spec.ts | the app shell stays within its measured baseline': '#408',
 }
 
 const report = JSON.parse(readFileSync(process.argv[2], 'utf8'))

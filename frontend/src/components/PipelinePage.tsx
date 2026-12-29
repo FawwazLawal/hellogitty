@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { z } from 'zod'
+import { z } from '../lib/schema'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAddressState } from '../hooks/useAddressState'
 import { GitPullRequest, AlertTriangle, ExternalLink } from 'lucide-react'
@@ -30,7 +30,7 @@ import { PART_IDS, STATES, countPart, listed, type Part, type State } from '../l
 
 const PullRequest = z.object({
   repo: z.string(),
-  number: z.number().int(),
+  number: z.int(),
   title: z.string(),
   url: z.string(),
   state: z.string(),
@@ -39,7 +39,7 @@ const PullRequest = z.object({
   checks: z.string(),
   conflict: z.boolean(),
   draft: z.boolean(),
-  unresolvedThreads: z.number().int(),
+  unresolvedThreads: z.int(),
   requested: z.boolean(),
   /* Derived on the server so filters and counts cannot disagree. */
   pending: z.boolean(),
@@ -53,25 +53,25 @@ type PullRequest = z.infer<typeof PullRequest>
 const Stage = z.object({
   abbr: z.string(),
   name: z.string(),
-  count: z.number().int(),
+  count: z.int(),
 })
 type Stage = z.infer<typeof Stage>
 
 const PipelineDoc = z.object({
   lifetime: z.object({
-    opened: z.number().int(),
-    merged: z.number().int(),
-    closed: z.number().int(),
+    opened: z.int(),
+    merged: z.int(),
+    closed: z.int(),
     rate: z.string(),
   }),
   openNow: z.object({
-    open: z.number().int(),
-    pending: z.number().int(),
-    approved: z.number().int(),
-    draft: z.number().int(),
+    open: z.int(),
+    pending: z.int(),
+    approved: z.int(),
+    draft: z.int(),
   }),
   known: z.boolean(),
-  error: z.string().optional(),
+  error: z.optional(z.string()),
   pullRequests: z.array(PullRequest),
   repos: z.array(z.string()),
   /** True only when `pipeline_command` is configured and the per-stage board
