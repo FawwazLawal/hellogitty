@@ -14,6 +14,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 - Without a network, a check fails within about a second for each request instead of about 14: a refused connection is not tried again, and when there is no way to GitHub it is tried once more. (fixes #325)
 - The address of a next page, and a redirect, are followed only on the server that was asked. (fixes #388)
+- The board reads up to 200 of your open pull requests instead of 50, and `/health` says when a list that should be whole was cut. (#393)
 - The dashboard answers only under its local address: `localhost`, `127.0.0.1` or `[::1]`, with the port it listens on.
 - A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
 - A label you added yourself is no longer reported at high priority once ten newer label events have come after it. In your own repositories a label with no name on it is taken for yours; elsewhere it says who added it is not known. (#379)
