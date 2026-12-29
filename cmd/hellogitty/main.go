@@ -132,7 +132,7 @@ func run() int {
 		return 2
 	}
 	if *showVersion {
-		fmt.Println(versionLine())
+		fmt.Println(versionLine() + buildNote)
 		return 0
 	}
 	cfg, err := cf.load(fs)
@@ -147,9 +147,9 @@ func run() int {
 		cfg.PollInterval = *interval
 	}
 
-	token := os.Getenv("GITHUB_TOKEN")
-	if token == "" {
-		fmt.Fprintln(os.Stderr, "hellogitty: GITHUB_TOKEN is not set. Export a read-only GitHub token and start again.")
+	gh, err := githubClient(cfg)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hellogitty:", err)
 		return 2
 	}
 
@@ -160,7 +160,6 @@ func run() int {
 	}
 	defer st.Close()
 
-	gh := github.New(token)
 	pl := &poller.Poller{GH: gh, Store: st, Targets: func() ([]poller.Target, error) {
 		repos, err := targets(cfg, st)
 		if err != nil {
@@ -320,7 +319,7 @@ func run() int {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
-		log.Printf("%s: dashboard on http://%s", versionLine(), cfg.Listen)
+		log.Printf("%s: dashboard on http://%s", versionLine()+buildNote, cfg.Listen)
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("http: %v", err)
 			stop()
