@@ -36,6 +36,9 @@
           }
           if (vt) document.documentElement.setAttribute('data-visual-theme', vt);
 
+          // Shortcuts turned off in Settings: the handlers read this attribute (src/lib/shortcuts.ts).
+          if (localStorage.getItem('hellogitty-shortcuts') === 'off') document.documentElement.dataset.shortcuts = 'off';
+
           var t = localStorage.getItem('hellogitty-theme');
           if (t === 'light' || t === 'dark' || t === 'amoled') {
             document.documentElement.setAttribute('data-theme', t);
@@ -47,10 +50,10 @@
         }
       })();
     </script>
-    <script type="module" crossorigin src="/app/assets/index-dVhLQ5t4.js"></script>
+    <script type="module" crossorigin src="/app/assets/index-nyNq1vZy.js"></script>
     <link rel="modulepreload" crossorigin href="/app/assets/jsx-runtime-DyZJNswf.js">
     <link rel="modulepreload" crossorigin href="/app/assets/usePageTitle-BRTi_517.js">
-    <link rel="stylesheet" crossorigin href="/app/assets/index-DWxtUfcE.css">
+    <link rel="stylesheet" crossorigin href="/app/assets/index-tMCNJDuv.css">
   </head>
   <body>
     <div id="root"></div>
