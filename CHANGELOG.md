@@ -12,6 +12,7 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Fixed
 
+- The dashboard loads several times faster: what each page reads from the database is found by an index instead of by going through whole tables. Issues and pull requests with the same time are listed by number, the higher first. (fixes #401)
 - Opened, Merged, Closed and the merge rate are right at once after a restart, not only after the first check has finished. (fixes #221)
 - The dashboard answers only under its local address: `localhost`, `127.0.0.1` or `[::1]`, with the port it listens on.
 - A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
