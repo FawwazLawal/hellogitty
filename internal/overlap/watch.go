@@ -48,6 +48,7 @@ type Watcher struct {
 	paths    map[string][]string // the files each of your pull requests changed at the last RunFiles, by Key
 	partly   map[string]bool     // the pull requests it could not look at in full
 	pulls    map[string]bool     // the pull requests it was given
+	crowds   map[string]int      // how many files of each one everyone changes
 }
 
 // Result is what one run did.

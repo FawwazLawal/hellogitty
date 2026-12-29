@@ -42,10 +42,10 @@ func workPeek(it work.Item, login string, now time.Time, overlaps map[string][]s
 	return p
 }
 
-// addOverlap adds one report to a row's peek. That a check was partial is nobody else's doing.
+// addOverlap adds one report to a row's peek. What the check left out is nobody else's doing.
 func addOverlap(p *peek, o store.Overlap) {
 	switch {
-	case o.Signal == overlap.FilePartly:
+	case overlap.IsNote(o.Signal):
 		p.Add("File check", "", o.Summary)
 	case o.Hard:
 		p.Add("Someone else", "caution", o.Summary)
@@ -103,7 +103,7 @@ func repoPeek(rw row, now time.Time, overlaps []store.Overlap) peek {
 	}
 	shown := 0
 	for _, o := range overlaps {
-		if !strings.EqualFold(o.Repo, rw.Owner+"/"+rw.Name) || shown == 3 || o.Signal == overlap.FilePartly {
+		if !strings.EqualFold(o.Repo, rw.Owner+"/"+rw.Name) || shown == 3 || overlap.IsNote(o.Signal) {
 			continue
 		}
 		shown++
