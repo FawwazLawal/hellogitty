@@ -52,7 +52,7 @@ function useIssues(page: number, query: string) {
     queryKey: ['issues', page, query],
     queryFn: async () => {
       const params = new URLSearchParams()
-      if (page > 1) params.set('page', String(page))
+      if (page > 1) params.set('pg', String(page))
       if (query) params.set('q', query)
       const res = await fetch(`/issues${params.toString() ? `?${params}` : ''}`, {
         headers: { accept: 'application/json' },
