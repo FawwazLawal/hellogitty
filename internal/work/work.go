@@ -203,6 +203,15 @@ type Board struct {
 	Scope string
 	// Cost and Remaining are the GraphQL points the last refresh used and the points left this hour.
 	Cost, Remaining int
+	// Cut names the lists meant to hold everything that don't: GitHub had more than was read.
+	Cut []Cut
+}
+
+// Cut is a list the board means to read in full and read only the newest part of.
+type Cut struct {
+	Search string `json:"search"` // such as "prsOpen"
+	Read   int    `json:"read"`
+	Of     int    `json:"of"` // how many GitHub has
 }
 
 // Tracker refreshes the board and keeps the last good one when a refresh fails.
@@ -233,6 +242,7 @@ type Tracker struct {
 	lastComplete time.Time // see RefreshState
 	failures     int
 	unread       []string
+	cut          []Cut
 }
 
 // RefreshState is how the refreshes themselves are going, whatever board is on screen.
@@ -244,6 +254,10 @@ type RefreshState struct {
 	// Missing names the board searches the latest refresh couldn't read, such as "prsOpen". It is
 	// nil after a complete refresh, and when only the lookup of missed pull requests failed.
 	Missing []string
+	// Cut names the lists the latest refresh meant to read in full and couldn't, because GitHub had
+	// more than the board's limit. It is nil when there is none, and when the refresh brought
+	// nothing. Lists that show the latest few on purpose are never in it.
+	Cut []Cut
 }
 
 // RefreshState says when the board was last read in full, and what has gone wrong since.
@@ -251,7 +265,7 @@ func (t *Tracker) RefreshState() RefreshState {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return RefreshState{LastComplete: t.lastComplete, Failures: t.failures, LastError: t.err, LastErrorAt: t.errAt,
-		Missing: slices.Clone(t.unread)}
+		Missing: slices.Clone(t.unread), Cut: slices.Clone(t.cut)}
 }
 
 // Snapshot returns the last good board (nil before the first success), the last error if the most
@@ -306,7 +320,10 @@ func (t *Tracker) Refresh(ctx context.Context) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.login = login
+	t.login, t.cut = login, nil
+	if b != nil {
+		t.cut = b.Cut
+	}
 	replaced := b != nil && (err == nil || len(b.Sent)+len(b.Incoming) > 0)
 	if replaced {
 		t.board = b
@@ -332,7 +349,7 @@ func (t *Tracker) fail(err error, at time.Time) {
 	t.mu.Lock()
 	t.err, t.errAt = err.Error(), at
 	t.failures++
-	t.unread = nil
+	t.unread, t.cut = nil, nil
 	for _, s := range boardSearches {
 		t.unread = append(t.unread, s.Name)
 	}
