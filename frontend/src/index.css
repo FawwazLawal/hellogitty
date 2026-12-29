@@ -419,7 +419,8 @@ body {
 }
 .hg-watch-eye.on { color: var(--hg-text); }
 .hg-watch-eye.on circle { fill: currentColor; }
-.hg-watch-eye:disabled { opacity: .5; cursor: progress; }
+.hg-watch-eye:disabled,
+.hg-watch-eye[aria-disabled="true"] { opacity: .5; cursor: progress; }
 
 /*
  * The one banner all WatchEyeButton events feed into. Fixed to the

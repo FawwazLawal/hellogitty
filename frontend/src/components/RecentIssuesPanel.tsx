@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import { Flame, ExternalLink } from 'lucide-react'
 import { Panel, PanelHeader } from './chrome/Chrome'
 import type { RecentIssueFromApi } from '../data/recentIssues'
+import type { WatchControl } from '../data/watch'
+import { WatchEyeButton } from './WatchEyeButton'
+import { IssueRef } from './IssueRef'
 
 /**
  * Recent issues — up to 30 newest open issues across tracked repos.
@@ -24,9 +27,11 @@ import type { RecentIssueFromApi } from '../data/recentIssues'
 export function RecentIssuesPanel({
   rows,
   total,
+  watch,
 }: {
   rows: readonly RecentIssueFromApi[]
   total: number
+  watch?: WatchControl
 }) {
   const [query, setQuery] = useState('')
   const [repo, setRepo] = useState('')
@@ -92,7 +97,7 @@ export function RecentIssuesPanel({
                 aria-label="Filter by repository"
                 value={repo}
                 onChange={(e) => setRepo(e.target.value)}
-                className="border px-2 py-1 text-[12px]"
+                className="min-w-0 max-w-[45%] border px-2 py-1 text-[12px]"
                 style={{
                   borderColor: 'var(--hg-line)',
                   background: 'var(--hg-surface-sunken)',
@@ -117,12 +122,7 @@ export function RecentIssuesPanel({
                 {display.map((i) => (
                   <li key={i.k} className="flex flex-col gap-0.5">
                     <div className="flex items-start gap-2 text-[12px]">
-                      <span
-                        className="shrink-0"
-                        style={{ color: 'var(--hg-text-muted)' }}
-                      >
-                        {i.repo}#{i.number}
-                      </span>
+                      <IssueRef repo={i.repo} number={i.number} />
                       <a
                         href={i.url}
                         target="_blank"
@@ -145,6 +145,9 @@ export function RecentIssuesPanel({
                         >
                           {i.taken}
                         </span>
+                      )}
+                      {watch && (
+                        <WatchEyeButton issueKey={i.k} watched={i.watched} token={watch.token} onToggled={(on) => watch.onToggled(i.k, on)} className="-my-0.5" />
                       )}
                     </div>
                     {i.labels.length > 0 && (

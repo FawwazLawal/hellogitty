@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { WatchStatusBanner } from './WatchEyeButton'
 import { RecentIssuesPanel } from './RecentIssuesPanel'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import type { RecentIssueFromApi } from '../data/recentIssues'
@@ -53,7 +55,7 @@ const rows: RecentIssueFromApi[] = [
 describe('RecentIssuesPanel', () => {
   it('renders every row with repo#number, title and labels', () => {
     renderInTheme(<RecentIssuesPanel rows={rows} total={rows.length} />)
-    expect(screen.getByText('acme/rocket#101')).toBeDefined()
+    expect(screen.getByTitle('acme/rocket#101').textContent).toBe('acme/rocket#101')
     expect(screen.getByText('engine sputters at altitude')).toBeDefined()
     expect(screen.getByText('bug')).toBeDefined()
     expect(screen.getByText('battery check')).toBeDefined()
@@ -116,5 +118,45 @@ describe('RecentIssuesPanel', () => {
     renderInTheme(<RecentIssuesPanel rows={rows} total={42} />)
     const showAll = screen.getByRole('link', { name: 'Show all' }) as HTMLAnchorElement
     expect(showAll.getAttribute('href')).toBe('/issues')
+  })
+})
+
+describe('RecentIssuesPanel, the eye', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const draw = (told: unknown[]) => render(
+    <QueryClientProvider client={new QueryClient()}><ThemeProvider>
+      <WatchStatusBanner />
+      <RecentIssuesPanel rows={rows} total={3} watch={{ token: 't', onToggled: (...a) => told.push(a) }} />
+    </ThemeProvider></QueryClientProvider>)
+
+  it('watches the row it is on, keeps the keyboard there, and says what happened', async () => {
+    let answer = (_: unknown) => {}
+    const fetch = vi.fn(() => new Promise((r) => { answer = r }))
+    vi.stubGlobal('fetch', fetch)
+    const told: unknown[] = []
+    draw(told)
+    const eye = screen.getByRole('button', { name: 'Watch acme/rocket#202' }) as HTMLButtonElement
+    eye.focus()
+    fireEvent.click(eye)
+    await waitFor(() => expect(eye.getAttribute('aria-disabled')).toBe('true'))
+    expect(eye.disabled).toBe(false)
+    // Pressed again while the first is out: nothing more is sent, now or a moment later.
+    fireEvent.click(eye)
+    await act(async () => {})
+    expect(fetch).toHaveBeenCalledTimes(1)
+    answer({ status: 200, json: async () => ({ on: true }) })
+    await waitFor(() => expect(told).toEqual([['acme/rocket#202', true]]))
+    expect(document.activeElement).toBe(eye)
+    expect((await screen.findByRole('status')).textContent).toContain('Watching acme/rocket#202.')
+  })
+
+  it('waits for the session', () => {
+    render(<QueryClientProvider client={new QueryClient()}><ThemeProvider><RecentIssuesPanel rows={rows} total={3} watch={{ token: undefined, onToggled: () => {} }} /></ThemeProvider></QueryClientProvider>)
+    expect((screen.getByRole('button', { name: 'Watch acme/rocket#101' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('is not there on a list given no control', () => {
+    renderInTheme(<RecentIssuesPanel rows={rows} total={3} />)
+    expect(screen.queryByRole('button', { name: /Watch/ })).toBeNull()
   })
 })
