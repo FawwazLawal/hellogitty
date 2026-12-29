@@ -143,8 +143,8 @@ describe('Restore on Your work', () => {
   })
 })
 
-/** The server as it behaves: a name it does not know changes nothing, and it answers 204 all the same. */
-function boardThatForgets(rows: ReturnType<typeof item>[]) {
+/** The server as it behaves: a name it does not know changes nothing, and it answers 204 all the same. `until` holds its answers back. */
+function boardThatForgets(rows: ReturnType<typeof item>[], until: () => Promise<void> = async () => {}) {
   const aside = new Set<string>()
   const named = (r: { repo: string; number: number }) => `${r.repo.toLowerCase()}#${r.number}`
   const lay = () => {
@@ -156,6 +156,7 @@ function boardThatForgets(rows: ReturnType<typeof item>[]) {
   const plain = fetch
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const res = await plain(url, init)
+    if (init?.method === 'POST') await until()
     if (init?.method === 'POST' && res.ok) {
       const key = JSON.parse(String(init.body)).key as string
       if (url === '/work/dismiss') aside.add(key); else aside.delete(key)
@@ -205,6 +206,24 @@ describe('Dismiss on your work', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Restore change 7' }))
     await waitFor(() => expect(screen.getByRole('button', { name: /^Dismissed ?0$/ })).toBeDefined())
     expect(screen.getByRole('button', { name: /^Waiting on you ?2$/ })).toBeDefined()
+  })
+
+  it('a press while a request is out sends nothing: Dismiss on any row, and Undo', async () => {
+    let answer = () => {}
+    boardThatForgets([item(7), item(8)], () => new Promise<void>((ok) => { answer = ok }))
+    open('/work', WorkPage)
+    const button = (name: RegExp) => screen.getByRole('button', { name })
+    const waits = (name: RegExp) => waitFor(() => expect(button(name).getAttribute('aria-disabled')).toBe('true'))
+    await press(document.body, /^Dismiss Acme\/One#7/)
+    for (const name of [/^Dismiss Acme\/One#7/, /^Dismiss Acme\/One#8/]) { await waits(name); fireEvent.click(button(name)) }
+    await waitFor(() => expect(posts).toHaveLength(1))
+    answer()
+    await press(document.body, /^Undo/)
+    for (const name of [/^Undo/, /^Dismiss Acme\/One#8/]) { await waits(name); fireEvent.click(button(name)) }
+    await waitFor(() => expect(posts).toHaveLength(2))
+    answer()
+    await waitFor(() => expect(button(/^Dismiss Acme\/One#7/).getAttribute('aria-disabled')).toBeNull())
+    expect(posts.map((p) => [p.url, p.body])).toEqual([['/work/dismiss', { key: 'acme/one#7' }], ['/work/restore', { key: 'acme/one#7' }]])
   })
 
   it('says why when it could not, and the row stays', async () => {
