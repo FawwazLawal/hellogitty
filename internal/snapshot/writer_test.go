@@ -15,7 +15,7 @@ import (
 // Key sets of the documented snapshot.json format; tools that read the snapshot parse these names.
 var (
 	topKeys    = []string{"generated_at", "poll_interval_minutes", "repos"}
-	repoKeys   = []string{"owner", "name", "health", "last_commit", "open_issues_total", "open_issues_gfi", "open_issues_unassigned", "watch_list", "denied_prs_sample"}
+	repoKeys   = []string{"owner", "name", "health", "last_checked", "last_commit", "open_issues_total", "open_issues_gfi", "open_issues_unassigned", "watch_list", "denied_prs_sample"}
 	watchKeys  = []string{"number", "title", "status", "last_checked"}
 	deniedKeys = []string{"number", "title", "author_association", "closing_comment", "closed_at"}
 )
@@ -92,6 +92,36 @@ func TestSnapshotShapeMatchesSpec(t *testing.T) {
 	}
 	if repo["health"] != "ACTIVE" || repo["watch_list"].([]any)[0].(map[string]any)["status"] != "STILL_OPEN" {
 		t.Errorf("labels: health=%v", repo["health"])
+	}
+}
+
+// Each repository says when it was last checked with success: one with nothing on its watch list
+// too, and null for one that never was. The rest of the file is as it was.
+func TestARepositorySaysWhenItWasChecked(t *testing.T) {
+	at := time.Date(2026, 10, 18, 7, 0, 0, 0, time.FixedZone("MST", -7*3600))
+	commit := at.Add(-time.Hour)
+	b, err := json.Marshal(Build([]store.RepoReport{
+		{Repo: store.Repo{Owner: "a", Name: "checked", LastPoll: &at, LastCommit: &commit, Status: "active"}},
+		{Repo: store.Repo{Owner: "a", Name: "never"}},
+	}, at.Add(time.Hour), time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Repos []map[string]any `json:"repos"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []map[string]any{
+		{"last_checked": "2026-10-18T14:00:00Z", "health": "ACTIVE", "last_commit": "2026-10-18T13:00:00Z"},
+		{"last_checked": nil, "health": "UNKNOWN", "last_commit": nil},
+	} {
+		for k, v := range want {
+			if got, there := doc.Repos[i][k]; !there || got != v {
+				t.Errorf("%v: %s is %v, there %v; want %v", doc.Repos[i]["name"], k, got, there, v)
+			}
+		}
 	}
 }
 

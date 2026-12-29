@@ -7,11 +7,15 @@ Newest first. Each milestone has a semantic version and a codename; see
 
 ### Added
 
+- `snapshot.json` says when each repository was last checked: `last_checked`, `null` when it never was. (fixes #353)
 - HelloGitty reports other people's changes to the files your open pull requests change: another open pull request into the same branch, or a commit that landed on it. They are shown on the pull request's row and reach `inbox.json` as a new kind of entry, `pr_file_overlap`, once each. (fixes #360)
 - An edit of a comment after your last word, and a comment on a pull request after it was merged or closed, are your move and reach the inbox. A maintainer's reaction to your comment counts as an answer, and so does yours to theirs. (#373, #348, #349, #350)
 
 ### Fixed
 
+- Without a network, a check fails within about a second for each request instead of about 14: a refused connection is not tried again, and when there is no way to GitHub it is tried once more. (fixes #325)
+- The address of a next page, and a redirect, are followed only on the server that was asked. (fixes #388)
+- The board reads up to 200 of your open pull requests instead of 50, and `/health` says when a list that should be whole was cut. (#393)
 - The dashboard answers only under its local address: `localhost`, `127.0.0.1` or `[::1]`, with the port it listens on.
 - A review is no longer lost from the inbox when another one follows it, and a bot's review or your own reply on the code no longer hides whose move it is. (#378)
 - A label you added yourself is no longer reported at high priority once ten newer label events have come after it. In your own repositories a label with no name on it is taken for yours; elsewhere it says who added it is not known. (#379)

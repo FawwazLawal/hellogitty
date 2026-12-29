@@ -23,6 +23,7 @@ type Repo struct {
 	Owner                string     `json:"owner"`
 	Name                 string     `json:"name"`
 	Health               string     `json:"health"`
+	LastChecked          *string    `json:"last_checked"` // the last check that succeeded; null when none has
 	LastCommit           *string    `json:"last_commit"`
 	OpenIssuesTotal      int        `json:"open_issues_total"`
 	OpenIssuesGFI        int        `json:"open_issues_gfi"`
@@ -78,6 +79,7 @@ func Build(reports []store.RepoReport, generatedAt time.Time, pollInterval time.
 			Owner:                r.Owner,
 			Name:                 r.Name,
 			Health:               store.HealthLabel(r.Repo),
+			LastChecked:          stamp(r.LastPoll),
 			LastCommit:           stamp(r.LastCommit),
 			OpenIssuesTotal:      r.OpenIssuesTotal,
 			OpenIssuesGFI:        r.OpenIssuesGFI,
